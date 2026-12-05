@@ -837,8 +837,20 @@ input[type="range"] {
   text-align: center;
 }
 
+.random-pool-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  display: inline-block;
+  padding: 4px 12px;
+  margin-bottom: 6px;
+}
+
 .random-content {
-  padding: 10px 0 6px;
+  padding: 8px 0 6px;
   min-height: 120px;
 }
 

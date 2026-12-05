@@ -2,6 +2,16 @@
   "appId": "com.anan.foodie",
   "appName": "安安吃貨大全",
   "webDir": "www",
+  "server": {
+    "url": "https://andrewkhoo1999-jpg.github.io/anan-foodie-ios/",
+    "cleartext": false,
+    "errorPath": "index.html",
+    "allowNavigation": [
+      "andrewkhoo1999-jpg.github.io",
+      "script.google.com",
+      "*.googleusercontent.com"
+    ]
+  },
   "ios": {
     "contentInset": "never",
     "allowsLinkPreview": false,

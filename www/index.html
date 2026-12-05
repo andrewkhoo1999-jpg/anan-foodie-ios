@@ -42,11 +42,11 @@
     </div>
 
     <div class="region-tabs" id="regionTabs">
-      <button type="button" class="tab-btn active" data-region="台南">台南</button>
-      <button type="button" class="tab-btn" data-region="台中">台中</button>
-      <button type="button" class="tab-btn" data-region="綜合(連鎖)">綜合(連鎖)</button>
-      <button type="button" class="tab-btn" data-region="其他縣市">其他縣市</button>
-      <button type="button" class="tab-btn" data-region="ALL">全部</button>
+      <button type="button" class="tab-btn active" data-region="台南" data-label="台南">✓ 台南</button>
+      <button type="button" class="tab-btn" data-region="台中" data-label="台中">台中</button>
+      <button type="button" class="tab-btn" data-region="綜合(連鎖)" data-label="綜合(連鎖)">綜合(連鎖)</button>
+      <button type="button" class="tab-btn" data-region="其他縣市" data-label="其他縣市">其他縣市</button>
+      <button type="button" class="tab-btn" data-region="ALL" data-label="全部">全部</button>
     </div>
   </header>
 
@@ -85,9 +85,10 @@
         </select>
         <select id="statusFilter" aria-label="造訪狀態" onchange="onFilterChange()">
           <option value="ALL">全部狀態</option>
-          <option value="已吃過">已吃過</option>
-          <option value="待訪">待訪</option>
-          <option value="一次店">一次店</option>
+          <option value="EXCLUDE_ONCE">排除一次店</option>
+          <option value="已吃過">只看已吃過</option>
+          <option value="待訪">只看待訪</option>
+          <option value="一次店">只看一次店</option>
         </select>
         <select id="sortFilter" aria-label="排序方式" onchange="onFilterChange()">
           <option value="avg_desc">綜合高→低</option>
@@ -233,6 +234,7 @@
         <h2>🎲 今天就決定吃這家！</h2>
         <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('randomModal')">✕</button>
       </div>
+      <div id="randomPoolHint" class="random-pool-hint"></div>
       <div id="randomContent" class="random-content"></div>
       <div class="modal-footer">
         <button type="button" class="action-btn random-reroll" onclick="pickRandom(true)">🔄 再抽一次</button>

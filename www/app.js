@@ -23,18 +23,9 @@ const BUILTIN_CUISINES = [
   '港式料理'
 ];
 
-// 僅於尚未升級 Code.gs JSON API 且本機無快取時顯示的試算表真實預覽樣本
-const PREVIEW_SAMPLE_DATA = [
-  { rowNumber: 2, id: 'R001', name: '太初麵食', region: '台中', cuisine: '小吃/麵食', anan: 9.5, axian: 8.5, avg: 9.0, status: '已吃過', address: '408臺中市南屯區惠中里公益路二段115號', photo: '', note: '' },
-  { rowNumber: 3, id: 'R002', name: '森沐Sun Moon', region: '台中', cuisine: '早午餐', anan: 9.5, axian: 8.0, avg: 8.8, status: '已吃過', address: '404臺中市北區金龍里益華街79號', photo: '', note: '' },
-  { rowNumber: 4, id: 'R003', name: '渡山樓', region: '台中', cuisine: '日式/咖哩', anan: 8.5, axian: 9.0, avg: 8.8, status: '已吃過', address: '40360臺中市西區中興里公正路170號', photo: '', note: '' },
-  { rowNumber: 5, id: 'R004', name: 'Kichi', region: '台中', cuisine: '冰品/甜點/咖啡', anan: 9.0, axian: 8.5, avg: 8.8, status: '已吃過', address: '406臺中市北屯區水湳里大連路一段27巷30號', photo: '', note: '' },
-  { rowNumber: 6, id: 'R005', name: '正東山肉圓', region: '台中', cuisine: '小吃/麵食', anan: 8.5, axian: 9.0, avg: 8.8, status: '已吃過', address: '406臺中市北屯區北平路四段68號東光市場內', photo: '', note: '' },
-  { rowNumber: 7, id: 'R006', name: 'MR.GAPAO嘎拋先生', region: '台中', cuisine: '泰式/南洋', anan: 9.0, axian: 8.0, avg: 8.5, status: '已吃過', address: '400臺中市中區臺灣大道一段326號', photo: '', note: '甜點好吃' }
-];
-
 let allRestaurants = [];
-let currentRegion = '台南';
+// 空 Set 代表「全部」，有值代表複選的地區集合（預設先選台南）
+let selectedRegions = new Set(['台南']);
 let filteredCache = [];
 let currentRandomPick = null;
 let isSyncing = false;
@@ -194,10 +185,8 @@ async function fetchRestaurantsFromApi(showFeedback = false) {
       );
       updateSyncSubtitle('等待更新 Apps Script API');
       if (allRestaurants.length === 0) {
-        allRestaurants = PREVIEW_SAMPLE_DATA.slice();
-        currentRegion = 'ALL';
-        syncActiveRegionTab();
-        renderList();
+        document.getElementById('listContainer').innerHTML =
+          '<div class="empty-state">請先更新 Apps Script 的 Code.gs 並部署新版本，再下拉畫面即可同步資料 🍜</div>';
       }
     } else {
       const cachedTime = localStorage.getItem(STORAGE_KEYS.CACHE_TIME);
@@ -233,12 +222,11 @@ window.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       hapticImpact('LIGHT');
-      currentRegion = btn.dataset.region;
-      syncActiveRegionTab();
-      renderList();
+      toggleRegion(btn.dataset.region);
     });
   });
 
+  syncRegionTabsUI();
   setupPullToRefresh();
 
   // 優先秒開快取資料，背景同步最新 Google 試算表
@@ -254,10 +242,54 @@ window.addEventListener('DOMContentLoaded', () => {
   fetchRestaurantsFromApi(false);
 });
 
-function syncActiveRegionTab() {
-  document.querySelectorAll('.tab-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.region === currentRegion);
+function toggleRegion(region) {
+  if (region === 'ALL') {
+    selectedRegions.clear();
+  } else {
+    if (selectedRegions.has(region)) {
+      selectedRegions.delete(region);
+    } else {
+      selectedRegions.add(region);
+    }
+  }
+  syncRegionTabsUI();
+  renderList();
+}
+
+function syncRegionTabsUI() {
+  const isAll = selectedRegions.size === 0;
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    const reg = btn.dataset.region;
+    const baseLabel = btn.dataset.label || reg;
+    if (reg === 'ALL') {
+      btn.classList.toggle('active', isAll);
+      btn.textContent = isAll ? '✓ 全部' : '全部';
+    } else {
+      const active = !isAll && selectedRegions.has(reg);
+      btn.classList.toggle('active', active);
+      btn.textContent = active ? `✓ ${baseLabel}` : baseLabel;
+    }
   });
+}
+
+function matchesSelectedRegions(itemRegion) {
+  if (selectedRegions.size === 0) return true;
+  for (const reg of selectedRegions) {
+    if (reg === '其他縣市') {
+      if (!['台南', '台中', '綜合(連鎖)'].includes(itemRegion)) return true;
+    } else if (itemRegion === reg) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getDefaultFormRegion() {
+  const validSpecific = ['台南', '台中', '綜合(連鎖)'];
+  for (const reg of selectedRegions) {
+    if (validSpecific.includes(reg)) return reg;
+  }
+  return '台南';
 }
 
 function setupPullToRefresh() {
@@ -410,13 +442,13 @@ function renderList() {
   const minScore = Number(document.getElementById('minScoreFilter').value);
 
   const list = allRestaurants.filter(r => {
-    if (currentRegion === '其他縣市') {
-      if (['台南', '台中', '綜合(連鎖)'].includes(r.region)) return false;
-    } else if (currentRegion !== 'ALL') {
-      if (r.region !== currentRegion) return false;
-    }
+    if (!matchesSelectedRegions(r.region)) return false;
     if (cuisine !== 'ALL' && r.cuisine !== cuisine) return false;
-    if (status !== 'ALL' && r.status !== status) return false;
+    if (status === 'EXCLUDE_ONCE') {
+      if (r.status === '一次店') return false;
+    } else if (status !== 'ALL') {
+      if (r.status !== status) return false;
+    }
     if (minScore > 0 && (r.avg === null || r.avg < minScore)) return false;
     if (q) {
       const hay = `${r.name} ${r.cuisine} ${r.note} ${r.region} ${r.status} ${r.address}`.toLowerCase();
@@ -539,8 +571,7 @@ function openFormModal(rowNumber) {
     document.getElementById('editRowNumber').value = '';
     document.getElementById('editRestaurantId').value = '';
     document.getElementById('fName').value = '';
-    document.getElementById('fRegion').value =
-      (currentRegion !== 'ALL' && currentRegion !== '其他縣市') ? currentRegion : '台南';
+    document.getElementById('fRegion').value = getDefaultFormRegion();
     document.getElementById('fCuisine').value = '小吃/麵食';
     document.getElementById('fStatus').value = defaultStatus;
     document.getElementById('fAddress').value = '';
@@ -687,6 +718,8 @@ function openRandomPicker() {
     showToast('目前篩選條件下沒有餐廳可以抽籤！');
     return;
   }
+  const regionLabel = selectedRegions.size === 0 ? '全部地區' : Array.from(selectedRegions).join(' + ');
+  document.getElementById('randomPoolHint').textContent = `抽籤池：${regionLabel}（共 ${filteredCache.length} 間符合）`;
   document.getElementById('randomModal').classList.add('show');
   pickRandom(true);
 }
