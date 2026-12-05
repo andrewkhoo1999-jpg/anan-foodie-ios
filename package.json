@@ -1,0 +1,24 @@
+{
+  "name": "anan-foodie-ios",
+  "version": "1.0.0",
+  "description": "安安吃貨大全 iOS App (Capacitor + Google Sheets)",
+  "private": true,
+  "scripts": {
+    "cap:add:ios": "cap add ios",
+    "assets:ios": "capacitor-assets generate --ios --assetPath resources --iconBackgroundColor '#d96b43' --iconBackgroundColorDark '#d96b43' --splashBackgroundColor '#faf7f2' --splashBackgroundColorDark '#faf7f2'",
+    "configure:ios": "node scripts/configure-ios.mjs",
+    "cap:sync:ios": "cap sync ios",
+    "prepare:ios": "npm run cap:add:ios && npm run assets:ios && npm run configure:ios && npm run cap:sync:ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/haptics": "^6.0.2",
+    "@capacitor/ios": "^6.2.0",
+    "@capacitor/splash-screen": "^6.0.3",
+    "@capacitor/status-bar": "^6.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.2.0"
+  }
+}

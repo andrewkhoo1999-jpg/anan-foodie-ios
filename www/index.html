@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="安安吃貨大全">
+  <meta name="theme-color" content="#faf7f2">
+  <title>安安吃貨大全</title>
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- iOS 下拉重新整理指示器 -->
+  <div class="ptr-indicator" id="ptrIndicator" aria-hidden="true">
+    <div class="ptr-pill">
+      <span class="ptr-spinner" id="ptrSpinner">↓</span>
+      <span id="ptrText">下拉同步試算表</span>
+    </div>
+  </div>
+
+  <!-- 頂部導覽列（完整適配動態島 / 瀏海安全區） -->
+  <header class="app-header">
+    <div class="top-bar">
+      <div class="title-wrap">
+        <img class="brand-icon" src="icon.png" alt="安安吃貨大全" width="30" height="30">
+        <div class="title-text">
+          <div class="title-line">
+            <h1>安安吃貨大全</h1>
+            <span class="count-badge" id="resultCount">載入中</span>
+          </div>
+          <div class="sync-subtitle" id="syncSubtitle">同步吃貨資料庫...</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn-icon" id="btnSettings" aria-label="設定" onclick="openSettingsModal()">⚙️</button>
+        <button type="button" class="btn-random" onclick="openRandomPicker()">🎲 抽一家</button>
+      </div>
+    </div>
+
+    <div class="region-tabs" id="regionTabs">
+      <button type="button" class="tab-btn active" data-region="台南">台南</button>
+      <button type="button" class="tab-btn" data-region="台中">台中</button>
+      <button type="button" class="tab-btn" data-region="綜合(連鎖)">綜合(連鎖)</button>
+      <button type="button" class="tab-btn" data-region="其他縣市">其他縣市</button>
+      <button type="button" class="tab-btn" data-region="ALL">全部</button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- API 狀態提示橫幅（必要時才顯示） -->
+    <div class="notice-banner" id="noticeBanner" style="display:none;">
+      <div class="notice-body">
+        <strong id="noticeTitle">提示</strong>
+        <p id="noticeDesc"></p>
+      </div>
+      <button type="button" class="notice-action" onclick="openSettingsModal()">檢查設定</button>
+    </div>
+
+    <!-- 搜尋與篩選列 -->
+    <section class="filter-section">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="search" class="search-box" id="searchInput" placeholder="搜尋店名、料理或備註..." autocomplete="off" oninput="onSearchInput()">
+        <button type="button" class="search-clear" id="searchClear" aria-label="清除搜尋" onclick="clearSearch()" style="display:none;">✕</button>
+      </div>
+
+      <div class="select-row">
+        <select id="cuisineFilter" aria-label="料理類型" onchange="onFilterChange()">
+          <option value="ALL">全部料理類型</option>
+          <option value="小吃/麵食">小吃/麵食</option>
+          <option value="早午餐">早午餐</option>
+          <option value="日式/咖哩">日式/咖哩</option>
+          <option value="冰品/甜點/咖啡">冰品/甜點/咖啡</option>
+          <option value="泰式/南洋">泰式/南洋</option>
+          <option value="火鍋/燒肉/Buffet">火鍋/燒肉/Buffet</option>
+          <option value="義式/西式">義式/西式</option>
+          <option value="漢堡/炸物/排餐">漢堡/炸物/排餐</option>
+          <option value="健康餐/便當">健康餐/便當</option>
+          <option value="韓式料理">韓式料理</option>
+          <option value="港式料理">港式料理</option>
+        </select>
+        <select id="statusFilter" aria-label="造訪狀態" onchange="onFilterChange()">
+          <option value="ALL">全部狀態</option>
+          <option value="已吃過">已吃過</option>
+          <option value="待訪">待訪</option>
+          <option value="一次店">一次店</option>
+        </select>
+        <select id="sortFilter" aria-label="排序方式" onchange="onFilterChange()">
+          <option value="avg_desc">綜合高→低</option>
+          <option value="anan_desc">阿安安高→低</option>
+          <option value="axian_desc">阿賢賢高→低</option>
+        </select>
+      </div>
+
+      <!-- 可滑動調整的最低分數門檻 -->
+      <div class="score-filter-card">
+        <div class="score-filter-top">
+          <span class="score-filter-label" id="minScoreLabel">不限分數（含未評）</span>
+          <div class="quick-score-btns">
+            <button type="button" class="quick-score-btn active" data-score="0" onclick="setMinScore(0)">不限</button>
+            <button type="button" class="quick-score-btn" data-score="6" onclick="setMinScore(6)">6+</button>
+            <button type="button" class="quick-score-btn" data-score="7" onclick="setMinScore(7)">7+</button>
+            <button type="button" class="quick-score-btn" data-score="8" onclick="setMinScore(8)">8+</button>
+          </div>
+        </div>
+        <input type="range" id="minScoreFilter" min="0" max="9.5" step="0.5" value="0" oninput="onMinScoreChange()">
+      </div>
+    </section>
+
+    <!-- 餐廳卡片列表 -->
+    <section class="list-container" id="listContainer">
+      <div class="loading">
+        <div class="loading-spinner"></div>
+        <div>正在同步吃貨資料庫...</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 懸浮新增按鈕（適配 iPhone 底部安全區） -->
+  <button type="button" class="fab" onclick="openFormModal()">＋ 新增餐廳</button>
+
+  <!-- 輕量提示 Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 新增 / 編輯 Modal -->
+  <div class="modal-backdrop" id="formModal" onclick="onBackdropClick(event, 'formModal')">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2 id="modalTitle">新增美食紀錄</h2>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('formModal')">✕</button>
+      </div>
+      <input type="hidden" id="editRowNumber">
+      <input type="hidden" id="editRestaurantId">
+
+      <div class="form-group">
+        <label for="fName">店名 *</label>
+        <input type="text" class="form-control" id="fName" placeholder="例如：福相麻辣香鍋">
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="fRegion">地區</label>
+          <select class="form-control" id="fRegion">
+            <option value="台南">台南</option>
+            <option value="台中">台中</option>
+            <option value="綜合(連鎖)">綜合(連鎖)</option>
+            <option value="花蓮">花蓮</option>
+            <option value="綠島">綠島</option>
+            <option value="宜蘭">宜蘭</option>
+            <option value="高雄">高雄</option>
+            <option value="彰化">彰化</option>
+            <option value="台北">台北</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fCuisine">料理類型</label>
+          <select class="form-control" id="fCuisine">
+            <option value="小吃/麵食">小吃/麵食</option>
+            <option value="早午餐">早午餐</option>
+            <option value="日式/咖哩">日式/咖哩</option>
+            <option value="冰品/甜點/咖啡">冰品/甜點/咖啡</option>
+            <option value="泰式/南洋">泰式/南洋</option>
+            <option value="火鍋/燒肉/Buffet">火鍋/燒肉/Buffet</option>
+            <option value="義式/西式">義式/西式</option>
+            <option value="漢堡/炸物/排餐">漢堡/炸物/排餐</option>
+            <option value="健康餐/便當">健康餐/便當</option>
+            <option value="韓式料理">韓式料理</option>
+            <option value="港式料理">港式料理</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="fStatus">造訪狀態</label>
+        <select class="form-control" id="fStatus" onchange="onStatusChangeInForm()">
+          <option value="已吃過">已吃過</option>
+          <option value="待訪">待訪</option>
+          <option value="一次店">一次店</option>
+        </select>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group slider-wrap">
+          <label for="fAnan">
+            <span>阿安安評分</span>
+            <span class="score-val-badge" id="ananDisplay">8.0</span>
+          </label>
+          <input type="range" id="fAnan" min="1" max="10" step="0.5" value="8" oninput="syncScoreLabel('anan')">
+          <label class="checkbox-row">
+            <input type="checkbox" id="fAnanEmpty" onchange="toggleScoreEmpty('anan')"> 忘記 / 未評分
+          </label>
+        </div>
+
+        <div class="form-group slider-wrap">
+          <label for="fAxian">
+            <span>阿賢賢評分</span>
+            <span class="score-val-badge" id="axianDisplay">8.0</span>
+          </label>
+          <input type="range" id="fAxian" min="1" max="10" step="0.5" value="8" oninput="syncScoreLabel('axian')">
+          <label class="checkbox-row">
+            <input type="checkbox" id="fAxianEmpty" onchange="toggleScoreEmpty('axian')"> 忘記 / 未評分
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="fAddress">地址 / 地圖關鍵字（選填）</label>
+        <input type="text" class="form-control" id="fAddress" placeholder="留空也會自動用地區+店名導航">
+      </div>
+
+      <div class="form-group">
+        <label for="fNote">備註 / 必點推薦</label>
+        <input type="text" class="form-control" id="fNote" placeholder="例如：甜點好吃、二訪、要訂位">
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-del" id="btnDelete" style="display:none;" onclick="handleDelete()">刪除</button>
+        <button type="button" class="btn-save" id="btnSave" onclick="handleSave()">儲存紀錄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 隨機抽籤 Modal -->
+  <div class="modal-backdrop" id="randomModal" onclick="onBackdropClick(event, 'randomModal')">
+    <div class="modal-sheet random-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2>🎲 今天就決定吃這家！</h2>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('randomModal')">✕</button>
+      </div>
+      <div id="randomContent" class="random-content"></div>
+      <div class="modal-footer">
+        <button type="button" class="action-btn random-reroll" onclick="pickRandom(true)">🔄 再抽一次</button>
+        <button type="button" class="btn-save" id="randomMapBtn" onclick="openRandomMap()">📍 開啟地圖導航</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定與同步 Modal -->
+  <div class="modal-backdrop" id="settingsModal" onclick="onBackdropClick(event, 'settingsModal')">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2>⚙️ App 與試算表設定</h2>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('settingsModal')">✕</button>
+      </div>
+
+      <div class="form-group">
+        <label for="sMapProvider">預設導航地圖</label>
+        <select class="form-control" id="sMapProvider">
+          <option value="google">Google Maps（推薦）</option>
+          <option value="apple">Apple 地圖（iOS 內建）</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="sApiUrl">Apps Script Web App 網址（.../exec）</label>
+        <input type="url" class="form-control" id="sApiUrl" placeholder="https://script.google.com/macros/s/.../exec">
+        <p class="field-hint">若未來重新部署產生新網址，直接貼在這裡即可，不需重新安裝 App。</p>
+      </div>
+
+      <div class="settings-status-card" id="settingsStatusCard">
+        <div class="status-row">
+          <span>目前資料筆數</span>
+          <strong id="sCountText">0 間</strong>
+        </div>
+        <div class="status-row">
+          <span>最後同步時間</span>
+          <strong id="sLastSyncText">尚未同步</strong>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="action-btn settings-sync-btn" onclick="manualSyncFromSettings()">🔄 立即同步</button>
+        <button type="button" class="btn-save" onclick="saveSettings()">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
