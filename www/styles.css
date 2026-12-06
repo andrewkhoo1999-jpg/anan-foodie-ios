@@ -886,3 +886,284 @@ input[type="range"] {
   margin: 0 auto 12px;
   animation: spin 0.75s linear infinite;
 }
+
+/* ===== 造訪紀錄按鈕與 Modal 樣式 ===== */
+.action-btn.has-visits {
+  border-color: #f0c29e;
+  background: #fff7f0;
+  color: var(--primary-dark);
+}
+
+.modal-layer-top {
+  z-index: 70;
+}
+
+.visits-sheet {
+  min-height: 50vh;
+}
+
+.visits-header-title {
+  min-width: 0;
+  padding-right: 10px;
+}
+
+.visits-header-title h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visits-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+  font-weight: 600;
+}
+
+.btn-add-visit {
+  width: 100%;
+  background: linear-gradient(135deg, #f4a261, #d96b43);
+  color: #fff;
+  border: none;
+  border-radius: 13px;
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 12px rgba(217, 107, 67, 0.24);
+  transition: transform 0.12s ease;
+}
+
+.btn-add-visit:active {
+  transform: scale(0.98);
+}
+
+.visits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.visit-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 13px;
+}
+
+.visit-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.visit-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.visit-date-pill {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.visit-amount-pill {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a5b00;
+  background: #fff3d6;
+  border: 1px solid #f3d285;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-variant-numeric: tabular-nums;
+}
+
+.visit-card-ops {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.visit-op-btn {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.visit-op-btn:active {
+  background: var(--pill-bg);
+}
+
+.visit-note {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.5;
+  background: #fff;
+  border-radius: 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  margin-bottom: 9px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.visit-photos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.visit-photos-grid.single-photo {
+  grid-template-columns: 1fr;
+}
+
+.visit-photo-thumb {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #efe9e0;
+  cursor: pointer;
+  display: block;
+}
+
+.visit-photos-grid.single-photo .visit-photo-thumb {
+  aspect-ratio: 16 / 10;
+  max-height: 220px;
+}
+
+.visits-empty {
+  text-align: center;
+  padding: 30px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* 造訪紀錄表單：照片選擇與預覽 */
+.photo-count-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.btn-pick-photo {
+  width: 100%;
+  padding: 12px;
+  border: 1.5px dashed #d8b598;
+  border-radius: 12px;
+  background: #fffaf5;
+  color: var(--primary-dark);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.btn-pick-photo:active {
+  background: #ffefe0;
+}
+
+.photo-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.photo-preview-grid:empty {
+  margin-top: 0;
+}
+
+.photo-preview-item {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--border);
+  background: #f1eae0;
+}
+
+.photo-preview-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-remove-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.textarea-control {
+  resize: vertical;
+  min-height: 76px;
+  font-family: inherit;
+  line-height: 1.45;
+}
+
+/* 照片全螢幕燈箱 */
+.photo-lightbox {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.92);
+  z-index: 95;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 16px) 12px calc(var(--safe-bottom) + 16px);
+}
+
+.photo-lightbox.show {
+  display: flex;
+}
+
+.photo-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.lightbox-close {
+  position: fixed;
+  top: calc(var(--safe-top) + 14px);
+  right: 16px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}

@@ -5,8 +5,11 @@ const STORAGE_KEYS = {
   API_URL: 'anan_foodie_api_url_v1',
   MAP_PROVIDER: 'anan_foodie_map_provider_v1',
   CACHE_LIST: 'anan_foodie_cache_list_v1',
+  CACHE_VISITS: 'anan_foodie_cache_visits_v1',
   CACHE_TIME: 'anan_foodie_cache_time_v1'
 };
+
+const MAX_VISIT_PHOTOS = 6;
 
 const BUILTIN_REGIONS = ['台南', '台中', '綜合(連鎖)', '花蓮', '綠島', '宜蘭', '高雄', '彰化', '台北'];
 const BUILTIN_CUISINES = [
@@ -24,10 +27,14 @@ const BUILTIN_CUISINES = [
 ];
 
 let allRestaurants = [];
+let allVisits = [];
 // 空 Set 代表「全部」，有值代表複選的地區集合（預設先選台南）
 let selectedRegions = new Set(['台南']);
 let filteredCache = [];
 let currentRandomPick = null;
+let currentVisitsRestaurant = null;
+let formExistingPhotos = [];
+let formNewPhotos = [];
 let isSyncing = false;
 let toastTimer = null;
 let lastSliderHapticVal = null;
@@ -84,9 +91,12 @@ function getMapProvider() {
   return localStorage.getItem(STORAGE_KEYS.MAP_PROVIDER) || 'google';
 }
 
-function saveCache(list, isoTime) {
+function saveCache(list, isoTime, visits) {
   try {
     localStorage.setItem(STORAGE_KEYS.CACHE_LIST, JSON.stringify(list));
+    if (Array.isArray(visits)) {
+      localStorage.setItem(STORAGE_KEYS.CACHE_VISITS, JSON.stringify(visits));
+    }
     localStorage.setItem(STORAGE_KEYS.CACHE_TIME, isoTime || new Date().toISOString());
   } catch (_) {}
 }
@@ -99,6 +109,17 @@ function loadCache() {
     return Array.isArray(parsed) ? parsed : null;
   } catch (_) {
     return null;
+  }
+}
+
+function loadVisitsCache() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CACHE_VISITS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
   }
 }
 
@@ -166,12 +187,18 @@ async function fetchRestaurantsFromApi(showFeedback = false) {
     const data = await parseGasJsonResponse(res);
 
     allRestaurants = Array.isArray(data.list) ? data.list : [];
+    if (Array.isArray(data.visits)) {
+      allVisits = data.visits;
+    }
     const syncTime = data.updatedAt || new Date().toISOString();
-    saveCache(allRestaurants, syncTime);
+    saveCache(allRestaurants, syncTime, allVisits);
     syncDynamicSelectOptions();
     hideNotice();
     updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
     renderList();
+    if (currentVisitsRestaurant && document.getElementById('visitsModal').classList.contains('show')) {
+      renderVisitsModalContent();
+    }
 
     if (showFeedback) {
       hapticNotify('SUCCESS');
@@ -231,6 +258,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // 優先秒開快取資料，背景同步最新 Google 試算表
   const cached = loadCache();
+  allVisits = loadVisitsCache();
   if (cached && cached.length > 0) {
     allRestaurants = cached;
     syncDynamicSelectOptions();
@@ -485,6 +513,10 @@ function renderList() {
       statusBadge = '<span class="tag once">一次店</span>';
     }
 
+    const visitCount = getVisitsForRestaurant(r).length;
+    const visitBtnLabel = visitCount > 0 ? `📸 紀錄 (${visitCount})` : '📸 造訪紀錄';
+    const visitBtnClass = visitCount > 0 ? 'action-btn has-visits' : 'action-btn';
+
     return `
       <article class="card">
         <div class="card-main">
@@ -500,6 +532,7 @@ function renderList() {
           <div class="card-actions">
             <button type="button" class="action-btn" onclick="openMapForRow(${r.rowNumber})">📍 地圖</button>
             <button type="button" class="action-btn" onclick="openFormModal(${r.rowNumber})">✏️ 評分/編輯</button>
+            <button type="button" class="${visitBtnClass}" onclick="openVisitsModal(${r.rowNumber})">${visitBtnLabel}</button>
           </div>
         </div>
         <div class="score-box ${isTop ? 'top-tier' : ''}">
@@ -664,8 +697,9 @@ async function handleSave() {
   try {
     const res = await postApiAction({ action: 'save', payload });
     allRestaurants = Array.isArray(res.list) ? res.list : allRestaurants;
+    if (Array.isArray(res.visits)) allVisits = res.visits;
     const syncTime = res.updatedAt || new Date().toISOString();
-    saveCache(allRestaurants, syncTime);
+    saveCache(allRestaurants, syncTime, allVisits);
     syncDynamicSelectOptions();
     updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
     closeModal('formModal');
@@ -696,8 +730,9 @@ async function handleDelete() {
   try {
     const res = await postApiAction({ action: 'delete', rowNumber, id });
     allRestaurants = Array.isArray(res.list) ? res.list : allRestaurants;
+    if (Array.isArray(res.visits)) allVisits = res.visits;
     const syncTime = res.updatedAt || new Date().toISOString();
-    saveCache(allRestaurants, syncTime);
+    saveCache(allRestaurants, syncTime, allVisits);
     updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
     closeModal('formModal');
     renderList();
@@ -765,6 +800,344 @@ function renderRandomResult(pick) {
     </div>
     ${pick.note ? `<div class="note-text" style="margin-top:10px; display:inline-block;">${escapeHtml(pick.note)}</div>` : ''}
   `;
+}
+
+// ===== 造訪紀錄（日期 / 照片 / 消費金額 / 單次備註） =====
+function getRestaurantKey(r) {
+  return (r && r.id) ? String(r.id) : (r ? String(r.name || '') : '');
+}
+
+function getVisitsForRestaurant(r) {
+  if (!r) return [];
+  const key = getRestaurantKey(r);
+  return allVisits.filter(v => {
+    if (v.restaurantId && r.id) return String(v.restaurantId) === String(r.id);
+    return String(v.restaurantName || '') === String(r.name || '') || String(v.restaurantId || '') === key;
+  });
+}
+
+function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDisplayDate(dateStr) {
+  if (!dateStr) return '未填日期';
+  return String(dateStr).replace(/-/g, '/');
+}
+
+function openVisitsModal(rowNumber) {
+  const r = allRestaurants.find(item => item.rowNumber === rowNumber);
+  if (!r) return;
+  hapticImpact('LIGHT');
+  currentVisitsRestaurant = r;
+  renderVisitsModalContent();
+  document.getElementById('visitsModal').classList.add('show');
+}
+
+function renderVisitsModalContent() {
+  if (!currentVisitsRestaurant) return;
+  const r = currentVisitsRestaurant;
+  const visits = getVisitsForRestaurant(r);
+
+  document.getElementById('visitsModalTitle').textContent = `📸 ${r.name}`;
+
+  if (visits.length === 0) {
+    document.getElementById('visitsSummary').textContent = '尚無造訪紀錄';
+  } else {
+    const amounts = visits.map(v => v.amount).filter(a => a !== null && a !== undefined && !isNaN(Number(a)));
+    if (amounts.length > 0) {
+      const avgAmt = Math.round(amounts.reduce((sum, n) => sum + Number(n), 0) / amounts.length);
+      document.getElementById('visitsSummary').textContent = `共 ${visits.length} 次造訪 · 平均消費 NT$ ${avgAmt.toLocaleString()}`;
+    } else {
+      document.getElementById('visitsSummary').textContent = `共 ${visits.length} 次造訪`;
+    }
+  }
+
+  const container = document.getElementById('visitsList');
+  if (visits.length === 0) {
+    container.innerHTML =
+      '<div class="visits-empty">還沒有記錄過這家店的造訪日記 🍽️<br>點上方按鈕即可新增當天日期、照片、消費金額與備註！</div>';
+    return;
+  }
+
+  container.innerHTML = visits.map(v => {
+    const photos = Array.isArray(v.photos) ? v.photos : [];
+    const amountBadge = (v.amount !== null && v.amount !== undefined && v.amount !== '')
+      ? `<span class="visit-amount-pill">💰 NT$ ${Number(v.amount).toLocaleString()}</span>`
+      : '';
+    const photosHtml = photos.length > 0
+      ? `<div class="visit-photos-grid ${photos.length === 1 ? 'single-photo' : ''}">
+          ${photos.map(p => {
+            const safeUrl = escapeHtml(p.url || '');
+            const fallbackUrl = p.id ? escapeHtml(`https://drive.google.com/thumbnail?id=${p.id}&sz=w1200`) : '';
+            return `<img class="visit-photo-thumb" src="${safeUrl}" data-fallback="${fallbackUrl}" alt="造訪照片" loading="lazy" onerror="handleVisitPhotoError(this)" onclick="openPhotoLightbox(this.src)">`;
+          }).join('')}
+        </div>`
+      : '';
+
+    return `
+      <div class="visit-card">
+        <div class="visit-card-top">
+          <div class="visit-meta">
+            <span class="visit-date-pill">📅 ${escapeHtml(formatDisplayDate(v.visitDate))}</span>
+            ${amountBadge}
+          </div>
+          <div class="visit-card-ops">
+            <button type="button" class="visit-op-btn" onclick="openVisitFormModal('${escapeHtml(v.visitId)}')">✏️ 編輯</button>
+          </div>
+        </div>
+        ${v.note ? `<div class="visit-note">${escapeHtml(v.note)}</div>` : ''}
+        ${photosHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+function handleVisitPhotoError(imgEl) {
+  const fb = imgEl.dataset.fallback;
+  if (fb && imgEl.src !== fb) {
+    imgEl.src = fb;
+  }
+}
+
+function openVisitFormModal(visitId) {
+  if (!currentVisitsRestaurant) return;
+  hapticImpact('LIGHT');
+
+  const isEdit = Boolean(visitId);
+  document.getElementById('visitFormTitle').textContent = isEdit ? '編輯造訪紀錄' : '新增造訪紀錄';
+  document.getElementById('btnDeleteVisit').style.display = isEdit ? 'block' : 'none';
+  document.getElementById('vPhotoInput').value = '';
+
+  if (isEdit) {
+    const v = allVisits.find(item => item.visitId === visitId);
+    if (!v) return;
+    document.getElementById('editVisitId').value = v.visitId;
+    document.getElementById('vDate').value = v.visitDate || getTodayDateString();
+    document.getElementById('vAmount').value = (v.amount !== null && v.amount !== undefined) ? v.amount : '';
+    document.getElementById('vNote').value = v.note || '';
+    formExistingPhotos = Array.isArray(v.photos) ? v.photos.map(p => ({ ...p })) : [];
+    formNewPhotos = [];
+  } else {
+    document.getElementById('editVisitId').value = '';
+    document.getElementById('vDate').value = getTodayDateString();
+    document.getElementById('vAmount').value = '';
+    document.getElementById('vNote').value = '';
+    formExistingPhotos = [];
+    formNewPhotos = [];
+  }
+
+  renderVisitPhotoPreviews();
+  document.getElementById('visitFormModal').classList.add('show');
+}
+
+function triggerPhotoPicker() {
+  const total = formExistingPhotos.length + formNewPhotos.length;
+  if (total >= MAX_VISIT_PHOTOS) {
+    hapticNotify('WARNING');
+    showToast(`單次造訪最多可上傳 ${MAX_VISIT_PHOTOS} 張照片`);
+    return;
+  }
+  hapticImpact('LIGHT');
+  document.getElementById('vPhotoInput').click();
+}
+
+async function onVisitPhotosSelected(event) {
+  const files = Array.from(event.target.files || []);
+  event.target.value = '';
+  if (files.length === 0) return;
+
+  const remaining = MAX_VISIT_PHOTOS - (formExistingPhotos.length + formNewPhotos.length);
+  if (remaining <= 0) {
+    showToast(`最多只能上傳 ${MAX_VISIT_PHOTOS} 張照片`);
+    return;
+  }
+
+  const toProcess = files.slice(0, remaining);
+  const pickBtn = document.getElementById('btnPickPhoto');
+  pickBtn.disabled = true;
+  pickBtn.textContent = '壓縮處理照片中...';
+
+  try {
+    for (const file of toProcess) {
+      const dataUrl = await compressImageFile(file, 1280, 0.78);
+      formNewPhotos.push({ name: file.name || 'photo.jpg', dataUrl });
+    }
+    hapticImpact('LIGHT');
+    renderVisitPhotoPreviews();
+    if (files.length > remaining) {
+      showToast(`已加入 ${remaining} 張（單次上限 ${MAX_VISIT_PHOTOS} 張）`);
+    }
+  } catch (err) {
+    hapticNotify('ERROR');
+    showToast('部分照片讀取失敗，請重試');
+  } finally {
+    pickBtn.disabled = false;
+    pickBtn.textContent = '📷 拍照或從相簿選擇照片';
+  }
+}
+
+function compressImageFile(file, maxEdge = 1280, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('FileReader failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Image decode failed'));
+      img.onload = () => {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxEdge || h > maxEdge) {
+          if (w >= h) {
+            h = Math.round((h * maxEdge) / w);
+            w = maxEdge;
+          } else {
+            w = Math.round((w * maxEdge) / h);
+            h = maxEdge;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderVisitPhotoPreviews() {
+  const grid = document.getElementById('vPhotoPreviewGrid');
+  const total = formExistingPhotos.length + formNewPhotos.length;
+  document.getElementById('vPhotoCountHint').textContent = `${total} / ${MAX_VISIT_PHOTOS}`;
+
+  const existingHtml = formExistingPhotos.map((p, idx) => `
+    <div class="photo-preview-item">
+      <img src="${escapeHtml(p.url)}" data-fallback="${p.id ? escapeHtml(`https://drive.google.com/thumbnail?id=${p.id}&sz=w800`) : ''}" onerror="handleVisitPhotoError(this)" alt="已上傳照片">
+      <button type="button" class="photo-remove-btn" aria-label="移除照片" onclick="removeExistingPhoto(${idx})">✕</button>
+    </div>
+  `).join('');
+
+  const newHtml = formNewPhotos.map((p, idx) => `
+    <div class="photo-preview-item">
+      <img src="${p.dataUrl}" alt="待上傳照片">
+      <button type="button" class="photo-remove-btn" aria-label="移除照片" onclick="removeNewPhoto(${idx})">✕</button>
+    </div>
+  `).join('');
+
+  grid.innerHTML = existingHtml + newHtml;
+}
+
+function removeExistingPhoto(idx) {
+  hapticImpact('LIGHT');
+  formExistingPhotos.splice(idx, 1);
+  renderVisitPhotoPreviews();
+}
+
+function removeNewPhoto(idx) {
+  hapticImpact('LIGHT');
+  formNewPhotos.splice(idx, 1);
+  renderVisitPhotoPreviews();
+}
+
+async function handleSaveVisit() {
+  if (!currentVisitsRestaurant) return;
+  const visitDate = document.getElementById('vDate').value || getTodayDateString();
+  const amountRaw = document.getElementById('vAmount').value.trim();
+  const note = document.getElementById('vNote').value.trim();
+
+  if (amountRaw !== '' && (isNaN(Number(amountRaw)) || Number(amountRaw) < 0)) {
+    hapticNotify('WARNING');
+    showToast('請輸入正確的消費金額');
+    return;
+  }
+
+  const btn = document.getElementById('btnSaveVisit');
+  btn.disabled = true;
+  btn.textContent = formNewPhotos.length > 0
+    ? `上傳照片並儲存中 (${formNewPhotos.length} 張)...`
+    : '儲存中...';
+
+  const payload = {
+    visitId: document.getElementById('editVisitId').value || '',
+    restaurantId: getRestaurantKey(currentVisitsRestaurant),
+    restaurantName: currentVisitsRestaurant.name,
+    visitDate: visitDate,
+    amount: amountRaw === '' ? null : Number(amountRaw),
+    note: note,
+    existingPhotos: formExistingPhotos,
+    newPhotos: formNewPhotos
+  };
+
+  try {
+    const res = await postApiAction({ action: 'saveVisit', payload });
+    if (Array.isArray(res.visits)) {
+      allVisits = res.visits;
+    }
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    closeModal('visitFormModal');
+    renderVisitsModalContent();
+    renderList();
+    hapticNotify('SUCCESS');
+    showToast(payload.visitId ? '已更新造訪紀錄' : '已儲存本次造訪紀錄');
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('儲存造訪紀錄失敗：' + (err.message || String(err)) + '\n\n請確認已將最新版 Code.gs 貼回 Apps Script、完成 Google Drive 授權並部署新版本！');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '儲存造訪紀錄';
+  }
+}
+
+async function handleDeleteVisit() {
+  const visitId = document.getElementById('editVisitId').value;
+  if (!visitId || !confirm('確定要刪除這筆造訪紀錄（含該次照片）嗎？')) return;
+
+  const btn = document.getElementById('btnDeleteVisit');
+  btn.disabled = true;
+
+  try {
+    const res = await postApiAction({ action: 'deleteVisit', visitId });
+    if (Array.isArray(res.visits)) {
+      allVisits = res.visits;
+    }
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    closeModal('visitFormModal');
+    renderVisitsModalContent();
+    renderList();
+    hapticNotify('SUCCESS');
+    showToast('已刪除造訪紀錄');
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('刪除失敗：' + (err.message || String(err)));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function openPhotoLightbox(url) {
+  if (!url) return;
+  hapticImpact('LIGHT');
+  document.getElementById('lightboxImg').src = url;
+  document.getElementById('photoLightbox').classList.add('show');
+}
+
+function closePhotoLightbox() {
+  document.getElementById('photoLightbox').classList.remove('show');
+  document.getElementById('lightboxImg').src = '';
 }
 
 // ===== 設定 Modal =====

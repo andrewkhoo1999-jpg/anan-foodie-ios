@@ -10,7 +10,7 @@
   <title>安安吃貨大全</title>
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" type="image/png" href="icon.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
@@ -243,6 +243,77 @@
     </div>
   </div>
 
+  <!-- 造訪紀錄列表 Modal（每一次造訪日期、照片、金額、單次備註） -->
+  <div class="modal-backdrop" id="visitsModal" onclick="onBackdropClick(event, 'visitsModal')">
+    <div class="modal-sheet visits-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <div class="visits-header-title">
+          <h2 id="visitsModalTitle">📸 造訪紀錄</h2>
+          <div class="visits-summary" id="visitsSummary">尚無造訪紀錄</div>
+        </div>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('visitsModal')">✕</button>
+      </div>
+
+      <button type="button" class="btn-add-visit" onclick="openVisitFormModal()">
+        ＋ 新增這次造訪（日期／照片／金額／備註）
+      </button>
+
+      <div class="visits-list" id="visitsList"></div>
+    </div>
+  </div>
+
+  <!-- 新增 / 編輯單次造訪紀錄 Modal -->
+  <div class="modal-backdrop modal-layer-top" id="visitFormModal" onclick="onBackdropClick(event, 'visitFormModal')">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2 id="visitFormTitle">新增造訪紀錄</h2>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('visitFormModal')">✕</button>
+      </div>
+      <input type="hidden" id="editVisitId">
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="vDate">造訪日期 *</label>
+          <input type="date" class="form-control" id="vDate">
+        </div>
+        <div class="form-group">
+          <label for="vAmount">消費金額（選填）</label>
+          <input type="number" class="form-control" id="vAmount" inputmode="numeric" min="0" step="1" placeholder="例如：480">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>
+          <span>當天照片（選填，最多 6 張）</span>
+          <span class="photo-count-hint" id="vPhotoCountHint">0 / 6</span>
+        </label>
+        <input type="file" id="vPhotoInput" accept="image/*" multiple hidden onchange="onVisitPhotosSelected(event)">
+        <button type="button" class="btn-pick-photo" id="btnPickPhoto" onclick="triggerPhotoPicker()">
+          📷 拍照或從相簿選擇照片
+        </button>
+        <div class="photo-preview-grid" id="vPhotoPreviewGrid"></div>
+      </div>
+
+      <div class="form-group">
+        <label for="vNote">這次的備註（選填）</label>
+        <textarea class="form-control textarea-control" id="vNote" rows="3" placeholder="例如：這次點了招牌乾麵＋滷味，下次想試咖哩飯..."></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-del" id="btnDeleteVisit" style="display:none;" onclick="handleDeleteVisit()">刪除</button>
+        <button type="button" class="btn-save" id="btnSaveVisit" onclick="handleSaveVisit()">儲存造訪紀錄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 照片全螢幕燈箱 -->
+  <div class="photo-lightbox" id="photoLightbox" onclick="closePhotoLightbox()">
+    <button type="button" class="lightbox-close" aria-label="關閉預覽" onclick="closePhotoLightbox()">✕</button>
+    <img id="lightboxImg" src="" alt="造訪照片預覽" onclick="event.stopPropagation()">
+  </div>
+
   <!-- 設定與同步 Modal -->
   <div class="modal-backdrop" id="settingsModal" onclick="onBackdropClick(event, 'settingsModal')">
     <div class="modal-sheet">
@@ -284,6 +355,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
