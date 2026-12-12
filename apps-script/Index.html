@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>安安吃貨大全</title>
+  <style>
+    :root {
+      --bg: #faf7f2;
+      --card: #ffffff;
+      --primary: #d96b43;
+      --primary-dark: #b8532f;
+      --accent: #f4a261;
+      --gold: #e9a825;
+      --text: #2b2623;
+      --muted: #7a7067;
+      --border: #ebe3d8;
+      --pill-bg: #f1eae0;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 247, 242, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px 8px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .count-badge {
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--pill-bg);
+      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+    .btn-random {
+      background: linear-gradient(135deg, #f4a261, #d96b43);
+      color: #fff;
+      border: none;
+      border-radius: 99px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(217, 107, 67, 0.25);
+    }
+    .btn-random:active { transform: scale(0.96); }
+
+    /* 地區多選分頁 */
+    .region-tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 4px;
+    }
+    .region-tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      padding: 6px 13px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+
+    /* 搜尋與篩選列 */
+    .filter-section {
+      max-width: 720px;
+      margin: 10px auto 0;
+      padding: 0 16px;
+    }
+    .search-box {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 14px;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .search-box:focus { border-color: var(--primary); }
+    .select-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    select {
+      width: 100%;
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    /* 最低分數滑動門檻卡片 */
+    .score-filter-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .score-filter-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .score-filter-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .score-filter-label.active-filter {
+      color: var(--primary);
+    }
+    .quick-score-btns {
+      display: flex;
+      gap: 4px;
+    }
+    .quick-score-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 99px;
+      cursor: pointer;
+    }
+    .quick-score-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* 餐廳列表卡片（外層完全維持原樣） */
+    .list-container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 4px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      gap: 12px;
+      box-shadow: 0 2px 6px rgba(43, 38, 35, 0.03);
+    }
+    .card-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--pill-bg);
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .tag.wish {
+      background: #fff0e6;
+      color: var(--primary);
+    }
+    .tag.once {
+      background: #f5e6e6;
+      color: #9e4747;
+    }
+    .note-text {
+      font-size: 12px;
+      color: var(--muted);
+      background: #fcfaf7;
+      padding: 4px 8px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      border-left: 3px solid var(--accent);
+    }
+    .card-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .action-btn {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .action-btn:active { background: var(--pill-bg); }
+
+    /* 右側分數區塊 */
+    .score-box {
+      width: 78px;
+      flex-shrink: 0;
+      background: #fcf9f4;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .score-box.top-tier {
+      background: linear-gradient(180deg, #fff9eb, #fff2d6);
+      border-color: #f3d285;
+    }
+    .avg-score {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.1;
+    }
+    .score-box.top-tier .avg-score { color: #c77d00; }
+    .sub-scores {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.4;
+      width: 100%;
+      border-top: 1px dashed var(--border);
+      padding-top: 4px;
+    }
+
+    /* 懸浮新增按鈕 */
+    .fab {
+      position: fixed;
+      right: 20px;
+      bottom: 22px;
+      background: var(--text);
+      color: #fff;
+      border: none;
+      border-radius: 99px;
+      padding: 14px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+      cursor: pointer;
+      z-index: 30;
+    }
+
+    /* Modal 視窗 */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 50;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-sheet {
+      background: #fff;
+      width: 100%;
+      max-width: 560px;
+      border-radius: 20px 20px 0 0;
+      padding: 20px;
+      max-height: 92vh;
+      overflow-y: auto;
+      animation: slideUp 0.2s ease-out;
+    }
+    @media (min-width: 600px) {
+      .modal-backdrop { align-items: center; }
+      .modal-sheet { border-radius: 20px; margin: 16px; }
+    }
+    @keyframes slideUp {
+      from { transform: translateY(30px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .modal-header h2 { margin: 0; font-size: 18px; }
+    .close-btn {
+      background: var(--pill-bg);
+      border: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    /* Modal 內部分頁切換 */
+    .modal-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+    }
+    .modal-tab-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .modal-tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+
+    .form-group { margin-bottom: 12px; }
+    .form-group label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    .form-control {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+      background: #fff;
+    }
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .slider-wrap {
+      background: var(--bg);
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+      margin-top: 6px;
+      cursor: pointer;
+    }
+    .score-val-badge {
+      color: var(--primary);
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .modal-footer {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .btn-save {
+      flex: 1;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-save:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-del {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 到訪紀錄區塊樣式 */
+    .visit-summary-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #fff9f3;
+      border: 1px solid #f2dfd0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .visit-add-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .visit-add-title {
+      font-size: 14px;
+      font-weight: 800;
+      margin: 0 0 10px;
+      color: var(--primary-dark);
+    }
+    .photo-upload-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 10px;
+      border: 1.5px dashed #d3c5b4;
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .photo-preview-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .preview-item {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .preview-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .preview-remove {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      border: none;
+      font-size: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .visit-history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .visit-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .visit-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .visit-date-badge {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .visit-amount-badge {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--primary);
+      background: #fff0e6;
+      padding: 2px 8px;
+      border-radius: 99px;
+      margin-left: 6px;
+    }
+    .visit-del-btn {
+      background: none;
+      border: none;
+      color: #b91c1c;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+    .visit-photos-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 4px 0;
+    }
+    .visit-photo-thumb {
+      width: 84px;
+      height: 84px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .visit-note-box {
+      font-size: 13px;
+      color: var(--text);
+      background: #fcfaf7;
+      padding: 6px 10px;
+      border-radius: 8px;
+      margin-top: 6px;
+      border-left: 3px solid var(--accent);
+    }
+
+    /* 照片全螢幕燈箱 */
+    .lightbox-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      z-index: 80;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .lightbox-backdrop.show { display: flex; }
+    .lightbox-backdrop img {
+      max-width: 100%;
+      max-height: 88vh;
+      border-radius: 12px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .empty-state, .loading {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="top-bar">
+    <div class="title-wrap">
+      <h1>🍜 安安吃貨大全 <span class="count-badge" id="resultCount">載入中</span></h1>
+    </div>
+    <button class="btn-random" onclick="openRandomPicker()">🎲 幫我們決定</button>
+  </div>
+  <div class="region-tabs" id="regionTabs">
+    <button class="tab-btn active" data-region="台南" data-label="台南">✓ 台南</button>
+    <button class="tab-btn" data-region="台中" data-label="台中">台中</button>
+    <button class="tab-btn" data-region="綜合(連鎖)" data-label="綜合(連鎖)">綜合(連鎖)</button>
+    <button class="tab-btn" data-region="其他縣市" data-label="其他縣市">其他縣市</button>
+    <button class="tab-btn" data-region="ALL" data-label="全部">全部</button>
+  </div>
+</header>
+
+<div class="filter-section">
+  <input type="text" class="search-box" id="searchInput" placeholder="搜尋店名、料理或備註..." oninput="renderList()">
+  <div class="select-row">
+    <select id="cuisineFilter" onchange="renderList()">
+      <option value="ALL">全部料理類型</option>
+      <option value="小吃/麵食">小吃/麵食</option>
+      <option value="早午餐">早午餐</option>
+      <option value="日式/咖哩">日式/咖哩</option>
+      <option value="冰品/甜點/咖啡">冰品/甜點/咖啡</option>
+      <option value="泰式/南洋">泰式/南洋</option>
+      <option value="火鍋/燒肉/Buffet">火鍋/燒肉/Buffet</option>
+      <option value="義式/西式">義式/西式</option>
+      <option value="漢堡/炸物/排餐">漢堡/炸物/排餐</option>
+      <option value="健康餐/便當">健康餐/便當</option>
+      <option value="韓式料理">韓式料理</option>
+      <option value="港式料理">港式料理</option>
+    </select>
+    <select id="statusFilter" onchange="renderList()">
+      <option value="ALL">全部狀態</option>
+      <option value="EXCLUDE_ONCE">排除一次店</option>
+      <option value="已吃過">只看已吃過</option>
+      <option value="待訪">只看待訪</option>
+      <option value="一次店">只看一次店</option>
+    </select>
+    <select id="sortFilter" onchange="renderList()">
+      <option value="avg_desc">綜合高→低</option>
+      <option value="anan_desc">阿安安高→低</option>
+      <option value="axian_desc">阿賢賢高→低</option>
+    </select>
+  </div>
+
+  <!-- 可滑動調整的最低分數門檻 -->
+  <div class="score-filter-card">
+    <div class="score-filter-top">
+      <span class="score-filter-label" id="minScoreLabel">不限分數（含未評）</span>
+      <div class="quick-score-btns">
+        <button type="button" class="quick-score-btn active" data-score="0" onclick="setMinScore(0)">不限</button>
+        <button type="button" class="quick-score-btn" data-score="6" onclick="setMinScore(6)">6+</button>
+        <button type="button" class="quick-score-btn" data-score="7" onclick="setMinScore(7)">7+</button>
+        <button type="button" class="quick-score-btn" data-score="8" onclick="setMinScore(8)">8+</button>
+      </div>
+    </div>
+    <input type="range" id="minScoreFilter" min="0" max="9.5" step="0.5" value="0" oninput="onMinScoreChange()">
+  </div>
+</div>
+
+<div class="list-container" id="listContainer">
+  <div class="loading">正在同步吃貨資料庫...</div>
+</div>
+
+<button class="fab" onclick="openFormModal()">＋ 新增餐廳</button>
+
+<!-- 新增 / 編輯 / 到訪紀錄 Modal -->
+<div class="modal-backdrop" id="formModal">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <h2 id="modalTitle">新增餐廳</h2>
+      <button class="close-btn" onclick="closeModal('formModal')">✕</button>
+    </div>
+
+    <!-- 編輯既有餐廳時顯示分頁切換 -->
+    <div class="modal-tabs" id="modalModeTabs" style="display:none;">
+      <button type="button" class="modal-tab-btn active" id="tabBtnVisits" onclick="switchModalTab('visits')">📸 到訪紀錄</button>
+      <button type="button" class="modal-tab-btn" id="tabBtnInfo" onclick="switchModalTab('info')">✏️ 基本與評分</button>
+    </div>
+
+    <!-- 分頁 1：到訪紀錄（僅編輯既有餐廳時顯示） -->
+    <div id="visitSection" style="display:none;">
+      <div class="visit-summary-bar" id="visitSummaryBar">
+        <span>累計到訪 0 次</span>
+        <span>累計消費 $0</span>
+      </div>
+
+      <div class="visit-add-box">
+        <div class="visit-add-title">＋ 記錄本次到訪</div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>當天日期</label>
+            <input type="date" class="form-control" id="vDate">
+          </div>
+          <div class="form-group">
+            <label>消費金額（選填）</label>
+            <input type="number" inputmode="numeric" class="form-control" id="vAmount" placeholder="例如：520">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>當天照片（選填，可多選）</label>
+          <input type="file" id="vPhotoInput" accept="image/*" multiple style="display:none;" onchange="handlePhotoSelect(event, 'edit')">
+          <button type="button" class="photo-upload-btn" onclick="document.getElementById('vPhotoInput').click()">
+            📷 拍照或從相簿選擇照片
+          </button>
+          <div class="photo-preview-grid" id="vPhotoPreview"></div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:10px;">
+          <label>本次備註（選填）</label>
+          <input type="text" class="form-control" id="vNote" placeholder="例如：點了微辣超下飯、加點蓮藕片">
+        </div>
+
+        <button type="button" class="btn-save" style="width:100%;" id="btnSaveVisit" onclick="handleSaveVisit()">儲存本次到訪</button>
+      </div>
+
+      <div class="visit-history-list" id="visitHistoryList"></div>
+    </div>
+
+    <!-- 分頁 2：餐廳基本資料與評分 -->
+    <div id="infoSection">
+      <input type="hidden" id="editRowNumber">
+      <input type="hidden" id="editRestaurantId">
+
+      <div class="form-group">
+        <label>店名 *</label>
+        <input type="text" class="form-control" id="fName" placeholder="例如：福相麻辣香鍋">
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>地區</label>
+          <select class="form-control" id="fRegion">
+            <option value="台南">台南</option>
+            <option value="台中">台中</option>
+            <option value="綜合(連鎖)">綜合(連鎖)</option>
+            <option value="花蓮">花蓮</option>
+            <option value="綠島">綠島</option>
+            <option value="宜蘭">宜蘭</option>
+            <option value="高雄">高雄</option>
+            <option value="彰化">彰化</option>
+            <option value="台北">台北</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>料理類型</label>
+          <select class="form-control" id="fCuisine">
+            <option value="小吃/麵食">小吃/麵食</option>
+            <option value="早午餐">早午餐</option>
+            <option value="日式/咖哩">日式/咖哩</option>
+            <option value="冰品/甜點/咖啡">冰品/甜點/咖啡</option>
+            <option value="泰式/南洋">泰式/南洋</option>
+            <option value="火鍋/燒肉/Buffet">火鍋/燒肉/Buffet</option>
+            <option value="義式/西式">義式/西式</option>
+            <option value="漢堡/炸物/排餐">漢堡/炸物/排餐</option>
+            <option value="健康餐/便當">健康餐/便當</option>
+            <option value="韓式料理">韓式料理</option>
+            <option value="港式料理">港式料理</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>造訪狀態</label>
+        <select class="form-control" id="fStatus" onchange="onStatusChangeInForm()">
+          <option value="已吃過">已吃過</option>
+          <option value="待訪">待訪</option>
+          <option value="一次店">一次店</option>
+        </select>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group slider-wrap">
+          <label>
+            <span>阿安安評分</span>
+            <span class="score-val-badge" id="ananDisplay">8.0</span>
+          </label>
+          <input type="range" id="fAnan" min="1" max="10" step="0.5" value="8" oninput="syncScoreLabel('anan')">
+          <label style="margin-top:6px; font-weight:500; font-size:12px; color:var(--muted);">
+            <input type="checkbox" id="fAnanEmpty" onchange="toggleScoreEmpty('anan')"> 忘記 / 未評分
+          </label>
+        </div>
+
+        <div class="form-group slider-wrap">
+          <label>
+            <span>阿賢賢評分</span>
+            <span class="score-val-badge" id="axianDisplay">8.0</span>
+          </label>
+          <input type="range" id="fAxian" min="1" max="10" step="0.5" value="8" oninput="syncScoreLabel('axian')">
+          <label style="margin-top:6px; font-weight:500; font-size:12px; color:var(--muted);">
+            <input type="checkbox" id="fAxianEmpty" onchange="toggleScoreEmpty('axian')"> 忘記 / 未評分
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>地址 / Google Maps 關鍵字（選填）</label>
+        <input type="text" class="form-control" id="fAddress" placeholder="留空也會自動用地區+店名導航">
+      </div>
+
+      <div class="form-group">
+        <label>總備註 / 必點推薦（選填）</label>
+        <input type="text" class="form-control" id="fNote" placeholder="例如：甜點好吃、要訂位">
+      </div>
+
+      <!-- 新增餐廳時可順便記錄第一次到訪 -->
+      <div class="visit-add-box" id="newRestFirstVisitBox" style="display:none; margin-top:12px;">
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:800; color:var(--primary-dark); cursor:pointer;">
+          <input type="checkbox" id="chkIncludeFirstVisit" onchange="toggleFirstVisitFields()">
+          📸 順便記錄本次到訪（日期 / 消費金額 / 照片 / 備註）
+        </label>
+        <div id="firstVisitFields" style="display:none; margin-top:10px;">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>當天日期</label>
+              <input type="date" class="form-control" id="nvDate">
+            </div>
+            <div class="form-group">
+              <label>消費金額（選填）</label>
+              <input type="number" inputmode="numeric" class="form-control" id="nvAmount" placeholder="例如：520">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>當天照片（選填）</label>
+            <input type="file" id="nvPhotoInput" accept="image/*" multiple style="display:none;" onchange="handlePhotoSelect(event, 'new')">
+            <button type="button" class="photo-upload-btn" onclick="document.getElementById('nvPhotoInput').click()">
+              📷 拍照或選擇照片
+            </button>
+            <div class="photo-preview-grid" id="nvPhotoPreview"></div>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>本次備註（選填）</label>
+            <input type="text" class="form-control" id="nvNote" placeholder="記錄當次用餐心得">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-del" id="btnDelete" style="display:none;" onclick="handleDelete()">刪除</button>
+        <button class="btn-save" id="btnSave" onclick="handleSave()">儲存紀錄</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 隨機抽籤 Modal -->
+<div class="modal-backdrop" id="randomModal">
+  <div class="modal-sheet" style="text-align:center;">
+    <div class="modal-header">
+      <h2>🎲 今天就決定吃這家！</h2>
+      <button class="close-btn" onclick="closeModal('randomModal')">✕</button>
+    </div>
+    <div id="randomPoolHint" style="font-size:12px; color:var(--muted); margin-bottom:4px;"></div>
+    <div id="randomContent" style="padding: 8px 0;"></div>
+    <div class="modal-footer">
+      <button class="action-btn" style="flex:1; justify-content:center; padding:12px;" onclick="pickRandom()">🔄 再抽一次</button>
+      <a class="btn-save" id="randomMapLink" target="_blank" style="text-decoration:none; text-align:center;">📍 開啟地圖導航</a>
+    </div>
+  </div>
+</div>
+
+<!-- 照片放大預覽燈箱 -->
+<div class="lightbox-backdrop" id="photoModal" onclick="closeModal('photoModal')">
+  <img id="lightboxImg" src="" alt="到訪照片">
+</div>
+
+<script>
+  let allRestaurants = [];
+  let allVisits = [];
+  let selectedRegions = new Set(['台南']);
+  let filteredCache = [];
+
+  // 暫存待上傳壓縮照片 [{ base64, mimeType }]
+  let pendingEditPhotos = [];
+  let pendingNewPhotos = [];
+
+  window.onload = function() {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        toggleRegion(btn.dataset.region);
+      });
+    });
+
+    google.script.run
+      .withSuccessHandler(data => {
+        allRestaurants = (data && data.restaurants) || [];
+        allVisits = (data && data.visits) || [];
+        renderList();
+      })
+      .withFailureHandler(err => {
+        document.getElementById('listContainer').innerHTML =
+          `<div class="empty-state">讀取失敗：${err.message}</div>`;
+      })
+      .getInitialData();
+  };
+
+  function getTodayLocalStr() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function toggleRegion(region) {
+    if (region === 'ALL') {
+      selectedRegions.clear();
+    } else {
+      if (selectedRegions.has(region)) {
+        selectedRegions.delete(region);
+      } else {
+        selectedRegions.add(region);
+      }
+    }
+    syncRegionTabsUI();
+    renderList();
+  }
+
+  function syncRegionTabsUI() {
+    const isAll = selectedRegions.size === 0;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const reg = btn.dataset.region;
+      const baseLabel = btn.dataset.label;
+      if (reg === 'ALL') {
+        btn.classList.toggle('active', isAll);
+        btn.textContent = isAll ? '✓ 全部' : '全部';
+      } else {
+        const active = !isAll && selectedRegions.has(reg);
+        btn.classList.toggle('active', active);
+        btn.textContent = active ? `✓ ${baseLabel}` : baseLabel;
+      }
+    });
+  }
+
+  function matchesSelectedRegions(itemRegion) {
+    if (selectedRegions.size === 0) return true;
+    for (const reg of selectedRegions) {
+      if (reg === '其他縣市') {
+        if (!['台南', '台中', '綜合(連鎖)'].includes(itemRegion)) return true;
+      } else if (itemRegion === reg) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function onMinScoreChange() {
+    const val = Number(document.getElementById('minScoreFilter').value);
+    const label = document.getElementById('minScoreLabel');
+    if (val === 0) {
+      label.textContent = '不限分數（含未評）';
+      label.classList.remove('active-filter');
+    } else {
+      label.textContent = `只看 ${val.toFixed(1)} 分以上`;
+      label.classList.add('active-filter');
+    }
+
+    document.querySelectorAll('.quick-score-btn').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.score) === val);
+    });
+
+    renderList();
+  }
+
+  function setMinScore(val) {
+    document.getElementById('minScoreFilter').value = val;
+    onMinScoreChange();
+  }
+
+  function renderList() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const cuisine = document.getElementById('cuisineFilter').value;
+    const status = document.getElementById('statusFilter').value;
+    const sort = document.getElementById('sortFilter').value;
+    const minScore = Number(document.getElementById('minScoreFilter').value);
+
+    let list = allRestaurants.filter(r => {
+      if (!matchesSelectedRegions(r.region)) return false;
+      if (cuisine !== 'ALL' && r.cuisine !== cuisine) return false;
+
+      if (status === 'EXCLUDE_ONCE') {
+        if (r.status === '一次店') return false;
+      } else if (status !== 'ALL') {
+        if (r.status !== status) return false;
+      }
+
+      if (minScore > 0 && (r.avg === null || r.avg < minScore)) return false;
+      if (q) {
+        const hay = `${r.name} ${r.cuisine} ${r.note} ${r.region} ${r.status}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (sort === 'anan_desc') return (b.anan ?? -1) - (a.anan ?? -1);
+      if (sort === 'axian_desc') return (b.axian ?? -1) - (a.axian ?? -1);
+      return (b.avg ?? -1) - (a.avg ?? -1);
+    });
+
+    filteredCache = list;
+    document.getElementById('resultCount').textContent = `${list.length} 間`;
+
+    const container = document.getElementById('listContainer');
+    if (list.length === 0) {
+      container.innerHTML = '<div class="empty-state">目前篩選條件下沒有符合的餐廳 🍽️</div>';
+      return;
+    }
+
+    container.innerHTML = list.map(r => {
+      const avgText = r.avg !== null ? r.avg : '-';
+      const ananText = r.anan !== null ? r.anan : '未評';
+      const axianText = r.axian !== null ? r.axian : '未評';
+      const isTop = r.avg !== null && r.avg >= 8.5;
+      const mapQuery = encodeURIComponent(r.address ? r.address : `${r.region === '綜合(連鎖)' ? '' : r.region} ${r.name}`.trim());
+      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
+
+      let statusBadge = '';
+      if (r.status === '待訪') {
+        statusBadge = '<span class="tag wish">待訪</span>';
+      } else if (r.status === '一次店') {
+        statusBadge = '<span class="tag once">一次店</span>';
+      }
+
+      return `
+        <div class="card">
+          <div class="card-main">
+            <div>
+              <h3 class="card-title">${escapeHtml(r.name)}</h3>
+              <div class="tags">
+                <span class="tag">${escapeHtml(r.region)}</span>
+                <span class="tag">${escapeHtml(r.cuisine)}</span>
+                ${statusBadge}
+              </div>
+              ${r.note ? `<div class="note-text">${escapeHtml(r.note)}</div>` : ''}
+            </div>
+            <div class="card-actions">
+              <a class="action-btn" href="${mapUrl}" target="_blank">📍 地圖</a>
+              <button class="action-btn" onclick="openFormModal(${r.rowNumber})">✏️ 評分/編輯</button>
+            </div>
+          </div>
+          <div class="score-box ${isTop ? 'top-tier' : ''}">
+            <div class="avg-score">${avgText}</div>
+            <div class="sub-scores">
+              安安 ${ananText}<br>
+              賢賢 ${axianText}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function getDefaultFormRegion() {
+    const validSpecific = ['台南', '台中', '綜合(連鎖)'];
+    for (const reg of selectedRegions) {
+      if (validSpecific.includes(reg)) return reg;
+    }
+    return '台南';
+  }
+
+  function switchModalTab(tab) {
+    const isVisits = tab === 'visits';
+    document.getElementById('tabBtnVisits').classList.toggle('active', isVisits);
+    document.getElementById('tabBtnInfo').classList.toggle('active', !isVisits);
+    document.getElementById('visitSection').style.display = isVisits ? 'block' : 'none';
+    document.getElementById('infoSection').style.display = isVisits ? 'none' : 'block';
+  }
+
+  function openFormModal(rowNumber) {
+    const isEdit = Boolean(rowNumber);
+    document.getElementById('btnDelete').style.display = isEdit ? 'block' : 'none';
+
+    pendingEditPhotos = [];
+    pendingNewPhotos = [];
+    document.getElementById('vPhotoPreview').innerHTML = '';
+    document.getElementById('nvPhotoPreview').innerHTML = '';
+
+    if (isEdit) {
+      const r = allRestaurants.find(item => item.rowNumber === rowNumber);
+      document.getElementById('modalTitle').textContent = r.name;
+      document.getElementById('editRowNumber').value = r.rowNumber;
+      document.getElementById('editRestaurantId').value = r.id || '';
+      document.getElementById('fName').value = r.name;
+      document.getElementById('fRegion').value = r.region;
+      document.getElementById('fCuisine').value = r.cuisine;
+      document.getElementById('fStatus').value = ['已吃過', '待訪', '一次店'].includes(r.status) ? r.status : '已吃過';
+      document.getElementById('fAddress').value = r.address;
+      document.getElementById('fNote').value = r.note;
+
+      setScoreInput('anan', r.anan);
+      setScoreInput('axian', r.axian);
+
+      // 初始化到訪紀錄欄位
+      document.getElementById('vDate').value = getTodayLocalStr();
+      document.getElementById('vAmount').value = '';
+      document.getElementById('vNote').value = '';
+
+      document.getElementById('modalModeTabs').style.display = 'grid';
+      document.getElementById('newRestFirstVisitBox').style.display = 'none';
+      renderVisitHistory(r);
+      switchModalTab('visits');
+    } else {
+      const currentStatusFilter = document.getElementById('statusFilter').value;
+      const defaultStatus = ['待訪', '一次店'].includes(currentStatusFilter) ? currentStatusFilter : '已吃過';
+
+      document.getElementById('modalTitle').textContent = '新增美食紀錄';
+      document.getElementById('editRowNumber').value = '';
+      document.getElementById('editRestaurantId').value = '';
+      document.getElementById('fName').value = '';
+      document.getElementById('fRegion').value = getDefaultFormRegion();
+      document.getElementById('fCuisine').value = '小吃/麵食';
+      document.getElementById('fStatus').value = defaultStatus;
+      document.getElementById('fAddress').value = '';
+      document.getElementById('fNote').value = '';
+
+      if (defaultStatus === '待訪') {
+        setScoreInput('anan', null);
+        setScoreInput('axian', null);
+      } else if (defaultStatus === '一次店') {
+        setScoreInput('anan', 6);
+        setScoreInput('axian', 6);
+      } else {
+        setScoreInput('anan', 8);
+        setScoreInput('axian', 8);
+      }
+
+      document.getElementById('modalModeTabs').style.display = 'none';
+      document.getElementById('visitSection').style.display = 'none';
+      document.getElementById('infoSection').style.display = 'block';
+
+      document.getElementById('newRestFirstVisitBox').style.display = 'block';
+      document.getElementById('chkIncludeFirstVisit').checked = false;
+      document.getElementById('firstVisitFields').style.display = 'none';
+      document.getElementById('nvDate').value = getTodayLocalStr();
+      document.getElementById('nvAmount').value = '';
+      document.getElementById('nvNote').value = '';
+    }
+
+    document.getElementById('formModal').classList.add('show');
+  }
+
+  function toggleFirstVisitFields() {
+    const checked = document.getElementById('chkIncludeFirstVisit').checked;
+    document.getElementById('firstVisitFields').style.display = checked ? 'block' : 'none';
+  }
+
+  function renderVisitHistory(restaurant) {
+    const restId = restaurant.id;
+    const restName = restaurant.name;
+    const matched = allVisits.filter(v =>
+      (restId && v.restaurantId === restId) || (!restId && v.restaurantName === restName)
+    );
+
+    document.getElementById('tabBtnVisits').textContent = `📸 到訪紀錄 (${matched.length})`;
+
+    const totalSpend = matched.reduce((sum, v) => sum + (v.amount || 0), 0);
+    document.getElementById('visitSummaryBar').innerHTML = `
+      <span>累計到訪 ${matched.length} 次</span>
+      <span>累計消費 $${totalSpend.toLocaleString()}</span>
+    `;
+
+    const listEl = document.getElementById('visitHistoryList');
+    if (matched.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:20px 10px;">尚無到訪照片與金額紀錄，從上方新增第一筆吧！</div>';
+      return;
+    }
+
+    listEl.innerHTML = matched.map(v => {
+      const amountTag = v.amount !== null ? `<span class="visit-amount-badge">$${v.amount.toLocaleString()}</span>` : '';
+      const photosHtml = (v.photos && v.photos.length > 0)
+        ? `<div class="visit-photos-row">${v.photos.map(url =>
+            `<img class="visit-photo-thumb" src="${escapeHtml(url)}" onclick="openLightbox('${escapeHtml(url)}')" loading="lazy">`
+          ).join('')}</div>`
+        : '';
+      const noteHtml = v.note ? `<div class="visit-note-box">${escapeHtml(v.note)}</div>` : '';
+
+      return `
+        <div class="visit-card">
+          <div class="visit-card-head">
+            <div>
+              <span class="visit-date-badge">📅 ${escapeHtml(v.visitDate || '未填日期')}</span>
+              ${amountTag}
+            </div>
+            <button type="button" class="visit-del-btn" onclick="handleDeleteVisit(${v.rowNumber})">刪除</button>
+          </div>
+          ${photosHtml}
+          ${noteHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  // 前端自動壓縮照片（避免手機高畫素照片上傳逾時）
+  async function handlePhotoSelect(event, mode) {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+
+    const targetList = mode === 'edit' ? pendingEditPhotos : pendingNewPhotos;
+    for (const file of files) {
+      const compressed = await compressImageFile(file, 1280, 0.8);
+      targetList.push(compressed);
+    }
+    event.target.value = '';
+    renderPhotoPreviews(mode);
+  }
+
+  function compressImageFile(file, maxDim, quality) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve({ base64: dataUrl, mimeType: 'image/jpeg' });
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderPhotoPreviews(mode) {
+    const list = mode === 'edit' ? pendingEditPhotos : pendingNewPhotos;
+    const container = document.getElementById(mode === 'edit' ? 'vPhotoPreview' : 'nvPhotoPreview');
+    container.innerHTML = list.map((item, idx) => `
+      <div class="preview-item">
+        <img src="${item.base64}">
+        <button type="button" class="preview-remove" onclick="removePendingPhoto('${mode}', ${idx})">✕</button>
+      </div>
+    `).join('');
+  }
+
+  function removePendingPhoto(mode, idx) {
+    if (mode === 'edit') {
+      pendingEditPhotos.splice(idx, 1);
+    } else {
+      pendingNewPhotos.splice(idx, 1);
+    }
+    renderPhotoPreviews(mode);
+  }
+
+  function handleSaveVisit() {
+    const rowNumber = Number(document.getElementById('editRowNumber').value);
+    const restaurant = allRestaurants.find(item => item.rowNumber === rowNumber);
+    if (!restaurant) return;
+
+    const visitDate = document.getElementById('vDate').value || getTodayLocalStr();
+    const amountRaw = document.getElementById('vAmount').value.trim();
+    const note = document.getElementById('vNote').value.trim();
+
+    const btn = document.getElementById('btnSaveVisit');
+    btn.disabled = true;
+    btn.textContent = pendingEditPhotos.length > 0 ? '上傳照片並儲存中...' : '儲存中...';
+
+    const payload = {
+      restaurantId: restaurant.id,
+      restaurantName: restaurant.name,
+      visitDate: visitDate,
+      amount: amountRaw === '' ? null : Number(amountRaw),
+      photoDataList: pendingEditPhotos,
+      note: note
+    };
+
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        btn.textContent = '儲存本次到訪';
+        allVisits = res.visits || [];
+        pendingEditPhotos = [];
+        document.getElementById('vPhotoPreview').innerHTML = '';
+        document.getElementById('vAmount').value = '';
+        document.getElementById('vNote').value = '';
+        renderVisitHistory(restaurant);
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        btn.textContent = '儲存本次到訪';
+        alert('儲存到訪紀錄失敗：' + err.message);
+      })
+      .addVisitLog(payload);
+  }
+
+  function handleDeleteVisit(visitRowNumber) {
+    if (!confirm('確定要刪除這筆到訪紀錄嗎？')) return;
+    const rowNumber = Number(document.getElementById('editRowNumber').value);
+    const restaurant = allRestaurants.find(item => item.rowNumber === rowNumber);
+
+    google.script.run
+      .withSuccessHandler(res => {
+        allVisits = res.visits || [];
+        if (restaurant) renderVisitHistory(restaurant);
+      })
+      .withFailureHandler(err => {
+        alert('刪除失敗：' + err.message);
+      })
+      .deleteVisitLog(visitRowNumber);
+  }
+
+  function openLightbox(url) {
+    document.getElementById('lightboxImg').src = url;
+    document.getElementById('photoModal').classList.add('show');
+  }
+
+  function onStatusChangeInForm() {
+    if (document.getElementById('editRowNumber').value) return;
+    const status = document.getElementById('fStatus').value;
+    if (status === '待訪') {
+      setScoreInput('anan', null);
+      setScoreInput('axian', null);
+    } else if (status === '一次店') {
+      setScoreInput('anan', 6);
+      setScoreInput('axian', 6);
+    } else {
+      setScoreInput('anan', 8);
+      setScoreInput('axian', 8);
+    }
+  }
+
+  function setScoreInput(who, val) {
+    const slider = document.getElementById(who === 'anan' ? 'fAnan' : 'fAxian');
+    const chk = document.getElementById(who === 'anan' ? 'fAnanEmpty' : 'fAxianEmpty');
+    if (val === null || val === undefined) {
+      chk.checked = true;
+      slider.disabled = true;
+      document.getElementById(who + 'Display').textContent = '未評';
+    } else {
+      chk.checked = false;
+      slider.disabled = false;
+      slider.value = val;
+      document.getElementById(who + 'Display').textContent = Number(val).toFixed(1);
+    }
+  }
+
+  function syncScoreLabel(who) {
+    const slider = document.getElementById(who === 'anan' ? 'fAnan' : 'fAxian');
+    document.getElementById(who + 'Display').textContent = Number(slider.value).toFixed(1);
+  }
+
+  function toggleScoreEmpty(who) {
+    const chk = document.getElementById(who === 'anan' ? 'fAnanEmpty' : 'fAxianEmpty');
+    const slider = document.getElementById(who === 'anan' ? 'fAnan' : 'fAxian');
+    slider.disabled = chk.checked;
+    document.getElementById(who + 'Display').textContent = chk.checked ? '未評' : Number(slider.value).toFixed(1);
+  }
+
+  function handleSave() {
+    const name = document.getElementById('fName').value.trim();
+    if (!name) {
+      alert('請輸入店名！');
+      return;
+    }
+
+    const isNew = !document.getElementById('editRowNumber').value;
+    const includeFirstVisit = isNew && document.getElementById('chkIncludeFirstVisit').checked;
+
+    const btn = document.getElementById('btnSave');
+    btn.disabled = true;
+    btn.textContent = (includeFirstVisit && pendingNewPhotos.length > 0) ? '上傳照片並儲存中...' : '儲存中...';
+
+    const payload = {
+      rowNumber: document.getElementById('editRowNumber').value || null,
+      name: name,
+      region: document.getElementById('fRegion').value,
+      cuisine: document.getElementById('fCuisine').value,
+      status: document.getElementById('fStatus').value,
+      anan: document.getElementById('fAnanEmpty').checked ? null : Number(document.getElementById('fAnan').value),
+      axian: document.getElementById('fAxianEmpty').checked ? null : Number(document.getElementById('fAxian').value),
+      address: document.getElementById('fAddress').value,
+      note: document.getElementById('fNote').value,
+      initialVisit: includeFirstVisit ? {
+        visitDate: document.getElementById('nvDate').value || getTodayLocalStr(),
+        amount: document.getElementById('nvAmount').value.trim() === '' ? null : Number(document.getElementById('nvAmount').value),
+        photoDataList: pendingNewPhotos,
+        note: document.getElementById('nvNote').value.trim()
+      } : null
+    };
+
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        btn.textContent = '儲存紀錄';
+        allRestaurants = res.restaurants || allRestaurants;
+        if (res.visits) allVisits = res.visits;
+        pendingNewPhotos = [];
+        closeModal('formModal');
+        renderList();
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        btn.textContent = '儲存紀錄';
+        alert('儲存失敗：' + err.message);
+      })
+      .saveRestaurant(payload);
+  }
+
+  function handleDelete() {
+    const rowNumber = document.getElementById('editRowNumber').value;
+    if (!rowNumber || !confirm('確定要刪除這筆餐廳紀錄嗎？')) return;
+
+    const btn = document.getElementById('btnDelete');
+    btn.disabled = true;
+
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        allRestaurants = res.restaurants || allRestaurants;
+        closeModal('formModal');
+        renderList();
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        alert('刪除失敗：' + err.message);
+      })
+      .deleteRestaurant(rowNumber);
+  }
+
+  function openRandomPicker() {
+    if (filteredCache.length === 0) {
+      alert('目前篩選條件下沒有餐廳可以抽籤，請放寬篩選條件！');
+      return;
+    }
+    const regionLabel = selectedRegions.size === 0 ? '全部地區' : Array.from(selectedRegions).join(' + ');
+    document.getElementById('randomPoolHint').textContent = `抽籤池：${regionLabel}（共 ${filteredCache.length} 間符合）`;
+    pickRandom();
+    document.getElementById('randomModal').classList.add('show');
+  }
+
+  function pickRandom() {
+    const pick = filteredCache[Math.floor(Math.random() * filteredCache.length)];
+    const mapQuery = encodeURIComponent(pick.address ? pick.address : `${pick.region === '綜合(連鎖)' ? '' : pick.region} ${pick.name}`.trim());
+    document.getElementById('randomMapLink').href = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
+
+    document.getElementById('randomContent').innerHTML = `
+      <div style="font-size:22px; font-weight:800; margin-bottom:8px;">${escapeHtml(pick.name)}</div>
+      <div style="margin-bottom:10px;">
+        <span class="tag">${escapeHtml(pick.region)}</span>
+        <span class="tag">${escapeHtml(pick.cuisine)}</span>
+        <span class="tag">${escapeHtml(pick.status)}</span>
+      </div>
+      <div style="font-size:16px; font-weight:700; color:var(--primary);">
+        綜合評分：${pick.avg !== null ? pick.avg + ' 分' : '尚未評分'}
+      </div>
+      <div style="font-size:13px; color:var(--muted); margin-top:4px;">
+        阿安安：${pick.anan ?? '未評'} ｜ 阿賢賢：${pick.axian ?? '未評'}
+      </div>
+      ${pick.note ? `<div class="note-text" style="margin-top:10px; display:inline-block;">${escapeHtml(pick.note)}</div>` : ''}
+    `;
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('show');
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+</script>
+</body>
+</html>

@@ -3,3 +3,5 @@ ios/
 build/
 .DS_Store
 *.ipa
+.clasp.json
+**/.clasp.json
