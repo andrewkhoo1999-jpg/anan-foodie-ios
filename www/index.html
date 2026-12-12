@@ -10,7 +10,7 @@
   <title>安安吃貨大全</title>
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" type="image/png" href="icon.png">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -308,10 +308,16 @@
     </div>
   </div>
 
-  <!-- 照片全螢幕燈箱 -->
-  <div class="photo-lightbox" id="photoLightbox" onclick="closePhotoLightbox()">
-    <button type="button" class="lightbox-close" aria-label="關閉預覽" onclick="closePhotoLightbox()">✕</button>
-    <img id="lightboxImg" src="" alt="造訪照片預覽" onclick="event.stopPropagation()">
+  <!-- 照片全螢幕燈箱（支援左右滑動切換多張照片） -->
+  <div class="photo-lightbox" id="photoLightbox" onclick="onLightboxBackdropClick(event)">
+    <div class="lightbox-topbar" onclick="event.stopPropagation()">
+      <span class="lightbox-counter" id="lightboxCounter"></span>
+      <button type="button" class="lightbox-close" aria-label="關閉預覽" onclick="closePhotoLightbox()">✕</button>
+    </div>
+    <button type="button" class="lightbox-nav prev" id="lightboxPrev" aria-label="上一張" onclick="event.stopPropagation(); stepLightbox(-1)">‹</button>
+    <div class="lightbox-track" id="lightboxTrack"></div>
+    <button type="button" class="lightbox-nav next" id="lightboxNext" aria-label="下一張" onclick="event.stopPropagation(); stepLightbox(1)">›</button>
+    <div class="lightbox-dots" id="lightboxDots" onclick="event.stopPropagation()"></div>
   </div>
 
   <!-- 設定與同步 Modal -->
@@ -355,6 +361,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

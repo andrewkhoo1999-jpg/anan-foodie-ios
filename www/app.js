@@ -35,6 +35,8 @@ let currentRandomPick = null;
 let currentVisitsRestaurant = null;
 let formExistingPhotos = [];
 let formNewPhotos = [];
+let lightboxPhotos = [];
+let lightboxIndex = 0;
 let isSyncing = false;
 let toastTimer = null;
 let lastSliderHapticVal = null;
@@ -255,6 +257,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   syncRegionTabsUI();
   setupPullToRefresh();
+  setupPhotoLightboxEvents();
 
   // 優先秒開快取資料，背景同步最新 Google 試算表
   const cached = loadCache();
@@ -871,10 +874,10 @@ function renderVisitsModalContent() {
       : '';
     const photosHtml = photos.length > 0
       ? `<div class="visit-photos-grid ${photos.length === 1 ? 'single-photo' : ''}">
-          ${photos.map(p => {
+          ${photos.map((p, idx) => {
             const safeUrl = escapeHtml(p.url || '');
             const fallbackUrl = p.id ? escapeHtml(`https://drive.google.com/thumbnail?id=${p.id}&sz=w1200`) : '';
-            return `<img class="visit-photo-thumb" src="${safeUrl}" data-fallback="${fallbackUrl}" alt="造訪照片" loading="lazy" onerror="handleVisitPhotoError(this)" onclick="openPhotoLightbox(this.src)">`;
+            return `<img class="visit-photo-thumb" src="${safeUrl}" data-fallback="${fallbackUrl}" alt="造訪照片" loading="lazy" onerror="handleVisitPhotoError(this)" onclick="openVisitPhotoGallery('${escapeHtml(v.visitId)}', ${idx})">`;
           }).join('')}
         </div>`
       : '';
@@ -1128,16 +1131,105 @@ async function handleDeleteVisit() {
   }
 }
 
-function openPhotoLightbox(url) {
-  if (!url) return;
+function setupPhotoLightboxEvents() {
+  const track = document.getElementById('lightboxTrack');
+  if (track) {
+    track.addEventListener('scroll', () => {
+      if (!lightboxPhotos.length || !track.clientWidth) return;
+      const idx = Math.round(track.scrollLeft / track.clientWidth);
+      const clamped = Math.max(0, Math.min(idx, lightboxPhotos.length - 1));
+      if (clamped !== lightboxIndex) {
+        lightboxIndex = clamped;
+        updateLightboxUI();
+        hapticSelection();
+      }
+    }, { passive: true });
+  }
+
+  window.addEventListener('keydown', e => {
+    const lb = document.getElementById('photoLightbox');
+    if (!lb || !lb.classList.contains('show')) return;
+    if (e.key === 'Escape') closePhotoLightbox();
+    else if (e.key === 'ArrowLeft') stepLightbox(-1);
+    else if (e.key === 'ArrowRight') stepLightbox(1);
+  });
+}
+
+function openVisitPhotoGallery(visitId, startIndex = 0) {
+  const v = allVisits.find(item => item.visitId === visitId);
+  const photos = (v && Array.isArray(v.photos)) ? v.photos : [];
+  if (photos.length === 0) return;
+
   hapticImpact('LIGHT');
-  document.getElementById('lightboxImg').src = url;
+  lightboxPhotos = photos;
+  lightboxIndex = Math.max(0, Math.min(Number(startIndex) || 0, photos.length - 1));
+
+  const track = document.getElementById('lightboxTrack');
+  track.innerHTML = photos.map(p => {
+    const safeUrl = escapeHtml(p.url || '');
+    const fallbackUrl = p.id ? escapeHtml(`https://drive.google.com/thumbnail?id=${p.id}&sz=w1200`) : '';
+    return `
+      <div class="lightbox-slide">
+        <img src="${safeUrl}" data-fallback="${fallbackUrl}" alt="造訪照片預覽" onerror="handleVisitPhotoError(this)" onclick="event.stopPropagation()">
+      </div>
+    `;
+  }).join('');
+
+  const dots = document.getElementById('lightboxDots');
+  dots.innerHTML = photos.length > 1
+    ? photos.map((_, i) => `<button type="button" class="lightbox-dot ${i === lightboxIndex ? 'active' : ''}" aria-label="第 ${i + 1} 張" onclick="goToLightboxIndex(${i})"></button>`).join('')
+    : '';
+
+  document.body.style.overflow = 'hidden';
   document.getElementById('photoLightbox').classList.add('show');
+  updateLightboxUI();
+
+  requestAnimationFrame(() => {
+    track.scrollTo({ left: lightboxIndex * track.clientWidth, behavior: 'auto' });
+  });
+}
+
+function updateLightboxUI() {
+  const total = lightboxPhotos.length;
+  const counter = document.getElementById('lightboxCounter');
+  counter.textContent = total > 1 ? `${lightboxIndex + 1} / ${total}` : '';
+
+  const prevBtn = document.getElementById('lightboxPrev');
+  const nextBtn = document.getElementById('lightboxNext');
+  prevBtn.classList.toggle('hidden', total <= 1 || lightboxIndex <= 0);
+  nextBtn.classList.toggle('hidden', total <= 1 || lightboxIndex >= total - 1);
+
+  document.querySelectorAll('#lightboxDots .lightbox-dot').forEach((dot, i) => {
+    dot.classList.toggle('active', i === lightboxIndex);
+  });
+}
+
+function goToLightboxIndex(idx) {
+  const track = document.getElementById('lightboxTrack');
+  if (!track || !lightboxPhotos.length) return;
+  const clamped = Math.max(0, Math.min(idx, lightboxPhotos.length - 1));
+  lightboxIndex = clamped;
+  updateLightboxUI();
+  track.scrollTo({ left: clamped * track.clientWidth, behavior: 'smooth' });
+}
+
+function stepLightbox(delta) {
+  goToLightboxIndex(lightboxIndex + delta);
+}
+
+function onLightboxBackdropClick(event) {
+  if (event.target.id === 'photoLightbox' || event.target.classList.contains('lightbox-slide')) {
+    closePhotoLightbox();
+  }
 }
 
 function closePhotoLightbox() {
   document.getElementById('photoLightbox').classList.remove('show');
-  document.getElementById('lightboxImg').src = '';
+  document.getElementById('lightboxTrack').innerHTML = '';
+  document.getElementById('lightboxDots').innerHTML = '';
+  document.body.style.overflow = '';
+  lightboxPhotos = [];
+  lightboxIndex = 0;
 }
 
 // ===== 設定 Modal =====
