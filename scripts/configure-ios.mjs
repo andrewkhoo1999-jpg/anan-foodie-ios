@@ -54,5 +54,17 @@ plist = ensurePlistKeyBlock(
 // 確保狀態列樣式交由 Capacitor StatusBar 控制
 plist = ensurePlistKeyBlock(plist, 'UIViewControllerBasedStatusBarAppearance', '\t<true/>');
 
+// 造訪紀錄拍照與相簿權限說明
+plist = ensurePlistKeyBlock(
+  plist,
+  'NSCameraUsageDescription',
+  '\t<string>用於拍攝餐廳與美食照片並儲存至造訪紀錄</string>'
+);
+plist = ensurePlistKeyBlock(
+  plist,
+  'NSPhotoLibraryUsageDescription',
+  '\t<string>用於從相簿挑選美食照片並儲存至造訪紀錄</string>'
+);
+
 fs.writeFileSync(plistPath, plist, 'utf8');
 console.log('Successfully configured ios/App/App/Info.plist for 安安吃貨大全.');
