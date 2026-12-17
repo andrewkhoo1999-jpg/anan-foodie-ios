@@ -10,7 +10,7 @@
   <title>安安吃貨大全</title>
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" type="image/png" href="icon.png">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -23,7 +23,7 @@
   </div>
 
   <!-- 頂部導覽列（完整適配動態島 / 瀏海安全區） -->
-  <header class="app-header">
+  <header class="app-header" id="foodieHeader">
     <div class="top-bar">
       <div class="title-wrap">
         <img class="brand-icon" src="icon.png" alt="安安吃貨大全" width="30" height="30">
@@ -50,7 +50,30 @@
     </div>
   </header>
 
-  <main class="app-main">
+  <!-- 電費分頁頂部導覽列 -->
+  <header class="app-header" id="elecHeader" style="display:none;">
+    <div class="top-bar">
+      <div class="title-wrap">
+        <div class="elec-brand-badge">⚡</div>
+        <div class="title-text">
+          <div class="title-line">
+            <h1>電費紀錄</h1>
+            <span class="count-badge">NT$5 / 度</span>
+          </div>
+          <div class="sync-subtitle" id="elecSyncSubtitle">同步電費工作表...</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn-icon" aria-label="設定" onclick="openSettingsModal()">⚙️</button>
+        <button type="button" class="btn-elec-add" onclick="openElecFormModal()">＋ 抄表</button>
+      </div>
+    </div>
+
+    <div class="region-tabs" id="elecMonthTabs"></div>
+  </header>
+
+  <!-- 分頁 1：吃貨大全 -->
+  <main class="app-main" id="foodieMain">
     <!-- API 狀態提示橫幅（必要時才顯示） -->
     <div class="notice-banner" id="noticeBanner" style="display:none;">
       <div class="notice-body">
@@ -121,8 +144,91 @@
     </section>
   </main>
 
-  <!-- 懸浮新增按鈕（適配 iPhone 底部安全區） -->
-  <button type="button" class="fab" onclick="openFormModal()">＋ 新增餐廳</button>
+  <!-- 分頁 2：電費紀錄 -->
+  <main class="app-main" id="elecMain" style="display:none;">
+    <!-- 下午 5 點後尚未抄表時的專屬快速輸入畫面 -->
+    <section class="elec-checkin-section" id="elecCheckinView" style="display:none;">
+      <div class="elec-checkin-card">
+        <div class="elec-checkin-badge">🌙 下午 5 點後快速抄表</div>
+        <h2 class="elec-checkin-title" id="elecCheckinDateTitle">今天電費紀錄</h2>
+        <p class="elec-checkin-prev" id="elecCheckinPrevHint">上次紀錄：載入中...</p>
+
+        <div class="elec-input-box">
+          <label for="checkinMeterInput">今日電表度數</label>
+          <input type="number" id="checkinMeterInput" class="elec-meter-input" inputmode="decimal" step="any" placeholder="輸入電表數字" oninput="updateCheckinPreview()">
+          <div class="elec-live-preview" id="checkinLivePreview">輸入度數後會自動計算今日電費</div>
+        </div>
+
+        <button type="button" class="btn-elec-save" id="btnCheckinSave" onclick="handleCheckinSave()">
+          ⚡ 儲存今日電費紀錄
+        </button>
+        <button type="button" class="btn-elec-skip" onclick="skipCheckinToDashboard()">
+          先略過，直接看電費首頁 →
+        </button>
+      </div>
+    </section>
+
+    <!-- 電費首頁儀表板 -->
+    <section class="elec-dashboard" id="elecDashboardView">
+      <!-- 17:00 後若先略過，提供輕巧快捷橫幅 -->
+      <button type="button" class="elec-remind-banner" id="elecRemindBanner" style="display:none;" onclick="showElecCheckinView()">
+        <span>⚡ 今天還沒抄表，點此快速輸入今日度數</span>
+        <span>→</span>
+      </button>
+
+      <!-- 區塊 1：本月總覽大卡片 -->
+      <div class="elec-hero-card" id="elecHeroCard">
+        <div class="loading">
+          <div class="loading-spinner"></div>
+          <div>正在讀取電費紀錄...</div>
+        </div>
+      </div>
+
+      <!-- 區塊 2：用電趨勢小圖表 -->
+      <div class="elec-panel" id="elecChartPanel">
+        <div class="elec-panel-head">
+          <h3 class="elec-panel-title">📊 用電趨勢</h3>
+          <div class="elec-seg-group">
+            <button type="button" class="elec-seg-btn active" data-mode="14d" onclick="setElecChartMode('14d')">近 14 天</button>
+            <button type="button" class="elec-seg-btn" data-mode="monthly" onclick="setElecChartMode('monthly')">各月份</button>
+          </div>
+        </div>
+        <div id="elecChartBody"></div>
+      </div>
+
+      <!-- 區塊 3：趣味用電小統計 -->
+      <div class="elec-panel" id="elecStatsPanel">
+        <div class="elec-panel-head">
+          <h3 class="elec-panel-title">✨ 歷史用電小統計</h3>
+        </div>
+        <div class="elec-fun-grid" id="elecFunStatsGrid"></div>
+      </div>
+
+      <!-- 區塊 4：依月份分類的每日明細 -->
+      <div class="elec-panel">
+        <div class="elec-panel-head">
+          <h3 class="elec-panel-title" id="elecListTitle">📅 每日明細</h3>
+          <span class="elec-panel-sub" id="elecListSub"></span>
+        </div>
+        <div class="elec-daily-list" id="elecDailyList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 懸浮新增按鈕（僅吃貨分頁顯示，適配底部 Tab Bar 與安全區） -->
+  <button type="button" class="fab" id="foodieFab" onclick="openFormModal()">＋ 新增餐廳</button>
+
+  <!-- 底部 iOS 分頁導覽列 -->
+  <nav class="bottom-tabbar" aria-label="主分頁切換">
+    <button type="button" class="bottom-tab active" data-app-tab="foodie" onclick="switchAppTab('foodie')">
+      <span class="bottom-tab-icon">🍜</span>
+      <span class="bottom-tab-label">吃貨大全</span>
+    </button>
+    <button type="button" class="bottom-tab" data-app-tab="electricity" onclick="switchAppTab('electricity')">
+      <span class="bottom-tab-icon">⚡</span>
+      <span class="bottom-tab-label">電費紀錄</span>
+    </button>
+  </nav>
 
   <!-- 輕量提示 Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -320,6 +426,35 @@
     <div class="lightbox-dots" id="lightboxDots" onclick="event.stopPropagation()"></div>
   </div>
 
+  <!-- 新增 / 編輯電費抄表 Modal -->
+  <div class="modal-backdrop" id="elecFormModal" onclick="onBackdropClick(event, 'elecFormModal')">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2 id="elecFormTitle">新增電費抄表</h2>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('elecFormModal')">✕</button>
+      </div>
+      <input type="hidden" id="editElecRowNumber">
+      <input type="hidden" id="editElecOrigDate">
+
+      <div class="form-group">
+        <label for="eDate">抄表日期 *</label>
+        <input type="date" class="form-control" id="eDate" onchange="updateElecFormPreview()">
+      </div>
+
+      <div class="form-group">
+        <label for="eMeter">電表累計度數 *</label>
+        <input type="number" class="form-control" id="eMeter" inputmode="decimal" step="any" placeholder="例如：26298" oninput="updateElecFormPreview()">
+        <p class="field-hint" id="eFormPreviewHint">固定 1 度 NT$5，輸入後即時預覽當日度數與電費</p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-del" id="btnDeleteElec" style="display:none;" onclick="handleDeleteElec()">刪除</button>
+        <button type="button" class="btn-save" id="btnSaveElec" onclick="handleSaveElec()">儲存紀錄</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 設定與同步 Modal -->
   <div class="modal-backdrop" id="settingsModal" onclick="onBackdropClick(event, 'settingsModal')">
     <div class="modal-sheet">
@@ -361,6 +496,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

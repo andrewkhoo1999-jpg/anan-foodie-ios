@@ -30,7 +30,7 @@ body {
 }
 
 body {
-  padding-bottom: calc(96px + var(--safe-bottom));
+  padding-bottom: calc(152px + var(--safe-bottom));
   min-height: 100vh;
 }
 
@@ -564,16 +564,16 @@ button,
   font-variant-numeric: tabular-nums;
 }
 
-/* 懸浮新增按鈕（適配 Home Indicator 安全區） */
+/* 懸浮新增按鈕（適配底部 Tab Bar 與 Home Indicator 安全區） */
 .fab {
   position: fixed;
   right: 18px;
-  bottom: calc(18px + var(--safe-bottom));
+  bottom: calc(76px + var(--safe-bottom));
   background: var(--text);
   color: #fff;
   border: none;
   border-radius: 99px;
-  padding: 14px 20px;
+  padding: 13px 19px;
   font-size: 15px;
   font-weight: 700;
   box-shadow: 0 8px 24px rgba(43, 38, 35, 0.28);
@@ -586,11 +586,60 @@ button,
   transform: scale(0.94);
 }
 
+/* 底部 iOS 分頁導覽列 */
+.bottom-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: rgba(250, 247, 242, 0.94);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  border-top: 1px solid var(--border);
+  padding: 6px 12px calc(6px + var(--safe-bottom));
+}
+
+.bottom-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: color 0.14s ease, transform 0.1s ease;
+}
+
+.bottom-tab:active {
+  transform: scale(0.95);
+}
+
+.bottom-tab.active {
+  color: var(--primary);
+}
+
+.bottom-tab-icon {
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+.bottom-tab-label {
+  font-size: 11px;
+  font-weight: 700;
+}
+
 /* Toast 輕量提示 */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(78px + var(--safe-bottom));
+  bottom: calc(134px + var(--safe-bottom));
   transform: translateX(-50%) translateY(18px);
   background: rgba(43, 38, 35, 0.92);
   color: #fff;
@@ -1287,4 +1336,547 @@ input[type="range"] {
 .lightbox-dot.active {
   background: var(--accent);
   transform: scale(1.3);
+}
+
+/* ===== 電費紀錄分頁樣式 ===== */
+.elec-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #f5b942, #d97706);
+  color: #fff;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.28);
+}
+
+.btn-elec-add {
+  background: linear-gradient(135deg, #f5b942, #d97706);
+  color: #fff;
+  border: none;
+  border-radius: 99px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.25);
+  white-space: nowrap;
+}
+
+.btn-elec-add:active {
+  transform: scale(0.94);
+}
+
+/* 下午 5 點快速抄表視圖 */
+.elec-checkin-section {
+  padding: 20px 16px 12px;
+}
+
+.elec-checkin-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 24px 20px 20px;
+  text-align: center;
+  box-shadow: 0 6px 24px rgba(43, 38, 35, 0.06);
+}
+
+.elec-checkin-badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a5b00;
+  background: #fff3d6;
+  border: 1px solid #f3d285;
+  padding: 4px 12px;
+  border-radius: 99px;
+  margin-bottom: 10px;
+}
+
+.elec-checkin-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.elec-checkin-prev {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.elec-input-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.elec-input-box label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.elec-meter-input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  font-size: 26px;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.elec-meter-input:focus {
+  border-color: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14);
+}
+
+.elec-live-preview {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  min-height: 20px;
+}
+
+.elec-live-preview.ok {
+  color: #b45309;
+}
+
+.elec-live-preview.warn {
+  color: #b91c1c;
+}
+
+.btn-elec-save {
+  width: 100%;
+  background: linear-gradient(135deg, #f5b942, #d97706);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 5px 16px rgba(217, 119, 6, 0.28);
+}
+
+.btn-elec-save:active {
+  transform: scale(0.98);
+}
+
+.btn-elec-save:disabled {
+  opacity: 0.65;
+}
+
+.btn-elec-skip {
+  margin-top: 12px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+/* 電費首頁儀表板 */
+.elec-dashboard {
+  padding: 12px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.elec-remind-banner {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff6e0;
+  border: 1px solid #f3d285;
+  color: #9a5b00;
+  border-radius: 14px;
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.elec-hero-card {
+  background: linear-gradient(145deg, #2b2623, #3d342e);
+  color: #fff;
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: 0 8px 24px rgba(43, 38, 35, 0.14);
+}
+
+.elec-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.elec-hero-month {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.elec-delta-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.elec-delta-pill.down {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+}
+
+.elec-delta-pill.up {
+  background: rgba(249, 115, 22, 0.24);
+  color: #fdba74;
+}
+
+.elec-hero-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.elec-hero-cost {
+  font-size: 34px;
+  font-weight: 800;
+  color: #fcd34d;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-hero-kwh {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 600;
+}
+
+.elec-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.elec-hero-sub {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.elec-hero-sub-label {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.68);
+  margin-bottom: 3px;
+}
+
+.elec-hero-sub-val {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: 0 2px 10px rgba(43, 38, 35, 0.03);
+}
+
+.elec-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.elec-panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.elec-panel-sub {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.elec-seg-group {
+  display: inline-flex;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 2px;
+}
+
+.elec-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+  cursor: pointer;
+}
+
+.elec-seg-btn.active {
+  background: var(--text);
+  color: #fff;
+}
+
+/* 14 天直條圖 */
+.elec-bars-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 146px;
+  padding-top: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.elec-bars-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.elec-bar-col {
+  flex: 1 0 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.elec-bar-val {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-bar-track {
+  width: 100%;
+  max-width: 18px;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+}
+
+.elec-bar-fill {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, #f5b942, #e9a825);
+  min-height: 4px;
+  transition: height 0.25s ease;
+}
+
+.elec-bar-fill.peak {
+  background: linear-gradient(180deg, #f4a261, #d96b43);
+}
+
+.elec-bar-fill.zero {
+  background: var(--border);
+  min-height: 3px;
+}
+
+.elec-bar-label {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 5px;
+  white-space: nowrap;
+}
+
+/* 各月份橫條比較圖 */
+.elec-month-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.elec-month-row {
+  display: grid;
+  grid-template-columns: 56px 1fr 94px;
+  align-items: center;
+  gap: 8px;
+}
+
+.elec-month-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.elec-month-track {
+  height: 12px;
+  background: var(--bg);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.elec-month-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #f5b942, #d96b43);
+}
+
+.elec-month-num {
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-month-num span {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* 趣味用電小統計 2x2 */
+.elec-fun-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.elec-fun-tile {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 10px 11px;
+}
+
+.elec-fun-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.elec-fun-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-fun-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* 每日明細列表 */
+.elec-daily-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.elec-day-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+
+.elec-day-row:active {
+  transform: scale(0.985);
+  background: var(--pill-bg);
+}
+
+.elec-day-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.elec-day-date {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.elec-day-meter {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-day-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.elec-day-kwh {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: #fff;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-day-cost {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  min-width: 58px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.elec-day-cost.high {
+  color: var(--primary);
+}
+
+.elec-day-cost.muted {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
 }

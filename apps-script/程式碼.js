@@ -1,5 +1,7 @@
 const SHEET_NAME = 'AppSheet資料庫';
 const VISITS_SHEET_NAME = '造訪紀錄';
+const ELECTRICITY_SHEET_NAME = '電費';
+const ELECTRICITY_UNIT_PRICE = 5;
 const PHOTO_FOLDER_NAME = '安安吃貨大全_照片';
 
 /**
@@ -16,8 +18,9 @@ function doGet(e) {
     return jsonResponse_({
       success: true,
       app: '安安吃貨大全',
-      version: '3.0',
-      supportsVisits: true
+      version: '4.0',
+      supportsVisits: true,
+      supportsElectricity: true
     });
   }
 
@@ -27,7 +30,23 @@ function doGet(e) {
         success: true,
         updatedAt: new Date().toISOString(),
         list: getRestaurants(),
-        visits: getAllVisits()
+        visits: getAllVisits(),
+        electricity: getElectricityRecords()
+      });
+    } catch (err) {
+      return jsonResponse_({
+        success: false,
+        error: err.message || String(err)
+      });
+    }
+  }
+
+  if (action === 'electricity') {
+    try {
+      return jsonResponse_({
+        success: true,
+        updatedAt: new Date().toISOString(),
+        electricity: getElectricityRecords()
       });
     } catch (err) {
       return jsonResponse_({
@@ -85,12 +104,21 @@ function doPost(e) {
       return jsonResponse_(deleteVisit(body.visitId));
     }
 
+    if (action === 'saveElectricity') {
+      return jsonResponse_(saveElectricityRecord(body.payload || {}));
+    }
+
+    if (action === 'deleteElectricity') {
+      return jsonResponse_(deleteElectricityRecord(body.rowNumber, body.date));
+    }
+
     if (action === 'list') {
       return jsonResponse_({
         success: true,
         updatedAt: new Date().toISOString(),
         list: getRestaurants(),
-        visits: getAllVisits()
+        visits: getAllVisits(),
+        electricity: getElectricityRecords()
       });
     }
 
@@ -490,6 +518,210 @@ function deleteVisit(visitId) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ===== 電費紀錄（每日電表度數 / 固定每度 NT$5） =====
+
+function getElectricityRecords() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(ELECTRICITY_SHEET_NAME);
+  if (!sheet) return [];
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+
+  const tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
+  const rows = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+  const records = [];
+  let prevMeter = null;
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const dateStr = normalizeSheetDate_(row[0], tz);
+    const meterNum = parseScore_(row[2]);
+    if (!dateStr || meterNum === null) continue;
+
+    const isBaseline = prevMeter === null;
+    const kwh = isBaseline ? null : Math.max(0, Math.round((meterNum - prevMeter) * 100) / 100);
+    const cost = isBaseline ? null : Math.round(kwh * ELECTRICITY_UNIT_PRICE * 100) / 100;
+
+    records.push({
+      rowNumber: i + 2,
+      date: dateStr,
+      weekday: String(row[1] || getWeekdayZh_(dateStr)),
+      meter: meterNum,
+      kwh: kwh,
+      cost: cost,
+      isBaseline: isBaseline
+    });
+
+    prevMeter = meterNum;
+  }
+
+  return records;
+}
+
+function saveElectricityRecord(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(ELECTRICITY_SHEET_NAME);
+    if (!sheet) throw new Error('找不到工作表：' + ELECTRICITY_SHEET_NAME);
+
+    const tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
+    const dateStr = normalizeSheetDate_(payload.date, tz) || Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    const meterNum = Number(payload.meter);
+    if (isNaN(meterNum) || meterNum <= 0) {
+      throw new Error('請輸入正確的電表度數');
+    }
+
+    const parts = dateStr.split('-').map(Number);
+    const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
+
+    const lastRow = sheet.getLastRow();
+    let existingRow = null;
+    let insertBeforeRow = null;
+
+    if (lastRow >= 2) {
+      const colA = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+      for (let i = 0; i < colA.length; i++) {
+        const rDate = normalizeSheetDate_(colA[i][0], tz);
+        if (!rDate) continue;
+        if (rDate === dateStr) {
+          existingRow = i + 2;
+          break;
+        }
+        if (insertBeforeRow === null && rDate > dateStr) {
+          insertBeforeRow = i + 2;
+        }
+      }
+    }
+
+    let targetRow;
+    if (existingRow) {
+      targetRow = existingRow;
+      sheet.getRange(targetRow, 1).setValue(dateObj);
+      sheet.getRange(targetRow, 3).setValue(meterNum);
+      applyElectricityRowFormulas_(sheet, targetRow);
+    } else if (insertBeforeRow) {
+      sheet.insertRowBefore(insertBeforeRow);
+      targetRow = insertBeforeRow;
+      sheet.getRange(targetRow, 1).setValue(dateObj);
+      sheet.getRange(targetRow, 3).setValue(meterNum);
+      copyElectricityRowFormat_(sheet, targetRow + 1, targetRow);
+      applyElectricityRowFormulas_(sheet, targetRow);
+      applyElectricityRowFormulas_(sheet, targetRow + 1);
+    } else {
+      targetRow = Math.max(2, lastRow + 1);
+      sheet.getRange(targetRow, 1).setValue(dateObj);
+      sheet.getRange(targetRow, 3).setValue(meterNum);
+      if (targetRow > 2) {
+        copyElectricityRowFormat_(sheet, targetRow - 1, targetRow);
+      }
+      applyElectricityRowFormulas_(sheet, targetRow);
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      success: true,
+      updatedAt: new Date().toISOString(),
+      electricity: getElectricityRecords()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteElectricityRecord(rowNumber, dateStr) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(ELECTRICITY_SHEET_NAME);
+    if (!sheet) throw new Error('找不到工作表：' + ELECTRICITY_SHEET_NAME);
+
+    const tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
+    const lastRow = sheet.getLastRow();
+    let targetRow = null;
+
+    if (dateStr && lastRow >= 2) {
+      const norm = normalizeSheetDate_(dateStr, tz);
+      const colA = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+      for (let i = 0; i < colA.length; i++) {
+        if (normalizeSheetDate_(colA[i][0], tz) === norm) {
+          targetRow = i + 2;
+          break;
+        }
+      }
+    }
+
+    if (!targetRow && rowNumber) {
+      const r = Number(rowNumber);
+      if (r >= 2 && r <= lastRow) targetRow = r;
+    }
+
+    if (targetRow && targetRow >= 2 && targetRow <= sheet.getLastRow()) {
+      sheet.deleteRow(targetRow);
+      // 修復下方上移那一列的公式，避免產生 #REF!
+      if (targetRow <= sheet.getLastRow()) {
+        applyElectricityRowFormulas_(sheet, targetRow);
+      }
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      success: true,
+      updatedAt: new Date().toISOString(),
+      electricity: getElectricityRecords()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function applyElectricityRowFormulas_(sheet, rowNum) {
+  if (rowNum < 2) return;
+  sheet.getRange(rowNum, 2).setFormula(`=CHOOSE(WEEKDAY(A${rowNum},1), "日", "一", "二", "三", "四", "五", "六")`);
+  if (rowNum === 2) {
+    sheet.getRange(rowNum, 4, 1, 2).clearContent();
+  } else {
+    sheet.getRange(rowNum, 4).setFormula(`=IF(C${rowNum}-C${rowNum - 1}<=0, "", C${rowNum}-C${rowNum - 1})`);
+    sheet.getRange(rowNum, 5).setFormula(`=IF(D${rowNum}*${ELECTRICITY_UNIT_PRICE}<=0, "", D${rowNum}*${ELECTRICITY_UNIT_PRICE})`);
+  }
+}
+
+function copyElectricityRowFormat_(sheet, sourceRow, targetRow) {
+  if (sourceRow < 2 || targetRow < 2) return;
+  try {
+    sheet.getRange(sourceRow, 1, 1, 5).copyTo(
+      sheet.getRange(targetRow, 1, 1, 5),
+      SpreadsheetApp.CopyPasteType.PASTE_FORMAT,
+      false
+    );
+  } catch (_) {}
+}
+
+function normalizeSheetDate_(val, tz) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, tz || 'Asia/Taipei', 'yyyy-MM-dd');
+  }
+  const s = String(val).trim();
+  const m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (m) {
+    return `${m[1]}-${String(Number(m[2])).padStart(2, '0')}-${String(Number(m[3])).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function getWeekdayZh_(dateStr) {
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3) return '';
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return ['日', '一', '二', '三', '四', '五', '六'][d.getDay()] || '';
 }
 
 // ===== 工具函式 =====

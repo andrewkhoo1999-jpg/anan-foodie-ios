@@ -6,10 +6,12 @@ const STORAGE_KEYS = {
   MAP_PROVIDER: 'anan_foodie_map_provider_v1',
   CACHE_LIST: 'anan_foodie_cache_list_v1',
   CACHE_VISITS: 'anan_foodie_cache_visits_v1',
+  CACHE_ELECTRICITY: 'anan_foodie_cache_elec_v1',
   CACHE_TIME: 'anan_foodie_cache_time_v1'
 };
 
 const MAX_VISIT_PHOTOS = 6;
+const ELECTRICITY_UNIT_PRICE = 5;
 
 const BUILTIN_REGIONS = ['台南', '台中', '綜合(連鎖)', '花蓮', '綠島', '宜蘭', '高雄', '彰化', '台北'];
 const BUILTIN_CUISINES = [
@@ -28,6 +30,11 @@ const BUILTIN_CUISINES = [
 
 let allRestaurants = [];
 let allVisits = [];
+let allElectricity = [];
+let activeAppTab = 'foodie';
+let selectedElecMonth = '';
+let elecChartMode = '14d';
+let skippedElecCheckinDate = '';
 // 空 Set 代表「全部」，有值代表複選的地區集合（預設先選台南）
 let selectedRegions = new Set(['台南']);
 let filteredCache = [];
@@ -93,14 +100,28 @@ function getMapProvider() {
   return localStorage.getItem(STORAGE_KEYS.MAP_PROVIDER) || 'google';
 }
 
-function saveCache(list, isoTime, visits) {
+function saveCache(list, isoTime, visits, electricity) {
   try {
     localStorage.setItem(STORAGE_KEYS.CACHE_LIST, JSON.stringify(list));
     if (Array.isArray(visits)) {
       localStorage.setItem(STORAGE_KEYS.CACHE_VISITS, JSON.stringify(visits));
     }
+    if (Array.isArray(electricity)) {
+      localStorage.setItem(STORAGE_KEYS.CACHE_ELECTRICITY, JSON.stringify(electricity));
+    }
     localStorage.setItem(STORAGE_KEYS.CACHE_TIME, isoTime || new Date().toISOString());
   } catch (_) {}
+}
+
+function loadElectricityCache() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CACHE_ELECTRICITY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
 }
 
 function loadCache() {
@@ -136,6 +157,8 @@ function formatSyncTime(iso) {
 function updateSyncSubtitle(text) {
   const el = document.getElementById('syncSubtitle');
   if (el) el.textContent = text;
+  const el2 = document.getElementById('elecSyncSubtitle');
+  if (el2) el2.textContent = text;
 }
 
 function showNotice(title, desc) {
@@ -192,12 +215,18 @@ async function fetchRestaurantsFromApi(showFeedback = false) {
     if (Array.isArray(data.visits)) {
       allVisits = data.visits;
     }
+    if (Array.isArray(data.electricity)) {
+      allElectricity = data.electricity;
+    }
     const syncTime = data.updatedAt || new Date().toISOString();
-    saveCache(allRestaurants, syncTime, allVisits);
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity);
     syncDynamicSelectOptions();
     hideNotice();
     updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
     renderList();
+    if (activeAppTab === 'electricity') {
+      renderElectricityTab(false);
+    }
     if (currentVisitsRestaurant && document.getElementById('visitsModal').classList.contains('show')) {
       renderVisitsModalContent();
     }
@@ -262,6 +291,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // 優先秒開快取資料，背景同步最新 Google 試算表
   const cached = loadCache();
   allVisits = loadVisitsCache();
+  allElectricity = loadElectricityCache();
   if (cached && cached.length > 0) {
     allRestaurants = cached;
     syncDynamicSelectOptions();
@@ -1230,6 +1260,604 @@ function closePhotoLightbox() {
   document.body.style.overflow = '';
   lightboxPhotos = [];
   lightboxIndex = 0;
+}
+
+// ===== 底部雙分頁切換與電費紀錄功能 =====
+function switchAppTab(tab) {
+  hapticImpact('LIGHT');
+  activeAppTab = tab;
+
+  document.querySelectorAll('.bottom-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.appTab === tab);
+  });
+
+  const isFoodie = tab === 'foodie';
+  document.getElementById('foodieHeader').style.display = isFoodie ? '' : 'none';
+  document.getElementById('foodieMain').style.display = isFoodie ? '' : 'none';
+  document.getElementById('foodieFab').style.display = isFoodie ? '' : 'none';
+
+  document.getElementById('elecHeader').style.display = isFoodie ? 'none' : '';
+  document.getElementById('elecMain').style.display = isFoodie ? 'none' : '';
+
+  window.scrollTo({ top: 0, behavior: 'auto' });
+
+  if (!isFoodie) {
+    renderElectricityTab(true);
+  }
+}
+
+function shouldShowEveningCheckin() {
+  const todayStr = getTodayDateString();
+  const hour = new Date().getHours();
+  if (hour < 17) return false;
+  if (skippedElecCheckinDate === todayStr) return false;
+  return !allElectricity.some(r => r.date === todayStr);
+}
+
+function getLatestElectricityRecord() {
+  if (!allElectricity.length) return null;
+  return allElectricity[allElectricity.length - 1];
+}
+
+function renderElectricityTab(allowAutoCheckin = false) {
+  renderElecMonthTabs();
+
+  const todayStr = getTodayDateString();
+  const isEveningUnrecorded = new Date().getHours() >= 17 && !allElectricity.some(r => r.date === todayStr);
+
+  if (allowAutoCheckin && shouldShowEveningCheckin()) {
+    showElecCheckinView();
+    return;
+  }
+
+  document.getElementById('elecCheckinView').style.display = 'none';
+  document.getElementById('elecDashboardView').style.display = 'flex';
+  document.getElementById('elecRemindBanner').style.display = isEveningUnrecorded ? 'flex' : 'none';
+
+  renderElecHeroCard();
+  renderElecChart();
+  renderElecFunStats();
+  renderElecDailyList();
+}
+
+function showElecCheckinView() {
+  hapticImpact('LIGHT');
+  const todayStr = getTodayDateString();
+  const wd = getWeekdayZhClient(todayStr);
+  const latest = getLatestElectricityRecord();
+
+  document.getElementById('elecCheckinView').style.display = 'block';
+  document.getElementById('elecDashboardView').style.display = 'none';
+  document.getElementById('elecCheckinDateTitle').textContent = `${formatDisplayDate(todayStr)} (${wd}) 抄表`;
+  document.getElementById('elecCheckinPrevHint').textContent = latest
+    ? `上次紀錄：${latest.date.slice(5).replace('-', '/')} → ${Number(latest.meter).toLocaleString()} 度`
+    : '尚無歷史紀錄，請輸入起始電表度數';
+
+  const input = document.getElementById('checkinMeterInput');
+  input.value = '';
+  input.placeholder = latest ? `高於 ${latest.meter}` : '例如：26300';
+  updateCheckinPreview();
+}
+
+function skipCheckinToDashboard() {
+  hapticImpact('LIGHT');
+  skippedElecCheckinDate = getTodayDateString();
+  renderElectricityTab(false);
+}
+
+function updateCheckinPreview() {
+  const el = document.getElementById('checkinLivePreview');
+  const raw = document.getElementById('checkinMeterInput').value.trim();
+  const latest = getLatestElectricityRecord();
+
+  el.classList.remove('ok', 'warn');
+  if (!raw) {
+    el.textContent = '輸入度數後會自動計算今日電費';
+    return;
+  }
+  const val = Number(raw);
+  if (isNaN(val) || val <= 0) {
+    el.textContent = '請輸入有效數字';
+    el.classList.add('warn');
+    return;
+  }
+  if (!latest) {
+    el.textContent = `將記錄起始度數 ${val.toLocaleString()} 度`;
+    el.classList.add('ok');
+    return;
+  }
+  const diff = Math.round((val - latest.meter) * 100) / 100;
+  if (diff < 0) {
+    el.textContent = `⚠️ 低於上次度數 (${latest.meter})，請確認數字`;
+    el.classList.add('warn');
+  } else if (diff === 0) {
+    el.textContent = '今日用電 0 度 ＝ NT$ 0（無增加）';
+    el.classList.add('ok');
+  } else {
+    const cost = Math.round(diff * ELECTRICITY_UNIT_PRICE);
+    el.textContent = `⚡ 今日用電 ${diff} 度 ＝ NT$ ${cost.toLocaleString()}`;
+    el.classList.add('ok');
+  }
+}
+
+async function handleCheckinSave() {
+  const raw = document.getElementById('checkinMeterInput').value.trim();
+  const val = Number(raw);
+  if (!raw || isNaN(val) || val <= 0) {
+    hapticNotify('WARNING');
+    showToast('請輸入今日電表度數！');
+    return;
+  }
+
+  const latest = getLatestElectricityRecord();
+  if (latest && val < latest.meter) {
+    if (!confirm(`輸入的度數 (${val}) 比上次 (${latest.meter}) 還小，確定要儲存嗎？`)) return;
+  }
+
+  const btn = document.getElementById('btnCheckinSave');
+  btn.disabled = true;
+  btn.textContent = '儲存中...';
+
+  try {
+    const todayStr = getTodayDateString();
+    const res = await postApiAction({
+      action: 'saveElectricity',
+      payload: { date: todayStr, meter: val }
+    });
+    if (Array.isArray(res.electricity)) {
+      allElectricity = res.electricity;
+    }
+    selectedElecMonth = todayStr.slice(0, 7);
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    hapticNotify('SUCCESS');
+    showToast('⚡ 已記錄今日電費！');
+    renderElectricityTab(false);
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('儲存失敗：' + (err.message || String(err)));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⚡ 儲存今日電費紀錄';
+  }
+}
+
+function getElectricityMonths() {
+  const set = new Set();
+  allElectricity.forEach(r => {
+    if (r.date && !r.isBaseline) {
+      set.add(r.date.slice(0, 7));
+    }
+  });
+  return Array.from(set).sort((a, b) => b.localeCompare(a));
+}
+
+function renderElecMonthTabs() {
+  const months = getElectricityMonths();
+  if (months.length === 0) {
+    document.getElementById('elecMonthTabs').innerHTML = '';
+    return;
+  }
+  if (!selectedElecMonth || !months.includes(selectedElecMonth)) {
+    selectedElecMonth = months[0];
+  }
+  document.getElementById('elecMonthTabs').innerHTML = months.map(m => {
+    const label = m.replace('-', '/');
+    const active = m === selectedElecMonth;
+    return `<button type="button" class="tab-btn ${active ? 'active' : ''}" onclick="selectElecMonth('${m}')">${label}</button>`;
+  }).join('');
+}
+
+function selectElecMonth(monthKey) {
+  hapticImpact('LIGHT');
+  selectedElecMonth = monthKey;
+  skippedElecCheckinDate = getTodayDateString();
+  renderElectricityTab(false);
+}
+
+function getMonthElectricitySummary(monthKey) {
+  const rows = allElectricity.filter(r => r.date && r.date.startsWith(monthKey) && !r.isBaseline);
+  const totalKwh = Math.round(rows.reduce((s, r) => s + (r.kwh || 0), 0) * 100) / 100;
+  const totalCost = Math.round(totalKwh * ELECTRICITY_UNIT_PRICE);
+  const days = rows.length;
+  const avgKwh = days > 0 ? Math.round((totalKwh / days) * 10) / 10 : 0;
+  const avgCost = days > 0 ? Math.round(totalCost / days) : 0;
+  return { rows, totalKwh, totalCost, days, avgKwh, avgCost };
+}
+
+function getPrevMonthKey(monthKey) {
+  const [y, m] = monthKey.split('-').map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getDaysInMonth(monthKey) {
+  const [y, m] = monthKey.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+}
+
+function renderElecHeroCard() {
+  const card = document.getElementById('elecHeroCard');
+  if (!selectedElecMonth || allElectricity.length === 0) {
+    card.innerHTML = '<div style="text-align:center; padding:18px 0; opacity:0.85;">尚無電費資料，點右上角「＋ 抄表」開始記錄 ⚡</div>';
+    return;
+  }
+
+  const cur = getMonthElectricitySummary(selectedElecMonth);
+  const prevKey = getPrevMonthKey(selectedElecMonth);
+  const prev = getMonthElectricitySummary(prevKey);
+
+  let deltaHtml = '';
+  if (prev.days > 0 && cur.days > 0 && prev.avgKwh > 0) {
+    const pct = Math.round(((cur.avgKwh - prev.avgKwh) / prev.avgKwh) * 100);
+    if (pct < 0) {
+      deltaHtml = `<span class="elec-delta-pill down">比上月日均省 ${Math.abs(pct)}%</span>`;
+    } else if (pct > 0) {
+      deltaHtml = `<span class="elec-delta-pill up">比上月日均多 ${pct}%</span>`;
+    } else {
+      deltaHtml = '<span class="elec-delta-pill">與上月日均持平</span>';
+    }
+  }
+
+  const currentMonthKey = getTodayDateString().slice(0, 7);
+  const isOngoingMonth = selectedElecMonth === currentMonthKey;
+  const totalDaysInMonth = getDaysInMonth(selectedElecMonth);
+  const estCost = cur.days > 0 ? Math.round((cur.totalCost / cur.days) * totalDaysInMonth) : 0;
+
+  const rightLabel = isOngoingMonth ? `推估整月 (${totalDaysInMonth} 天)` : '當月最高單日';
+  let rightVal = '';
+  if (isOngoingMonth) {
+    rightVal = `約 NT$ ${estCost.toLocaleString()}`;
+  } else {
+    const maxDay = cur.rows.reduce((best, r) => (!best || (r.kwh || 0) > (best.kwh || 0)) ? r : best, null);
+    rightVal = maxDay ? `NT$ ${Math.round(maxDay.cost || 0)} (${maxDay.kwh}度)` : '-';
+  }
+
+  card.innerHTML = `
+    <div class="elec-hero-top">
+      <span class="elec-hero-month">${selectedElecMonth.replace('-', ' 年 ')} 月電費總覽</span>
+      ${deltaHtml}
+    </div>
+    <div class="elec-hero-main">
+      <span class="elec-hero-cost">NT$ ${cur.totalCost.toLocaleString()}</span>
+      <span class="elec-hero-kwh">${cur.totalKwh} 度 · 已記 ${cur.days} 天</span>
+    </div>
+    <div class="elec-hero-grid">
+      <div class="elec-hero-sub">
+        <div class="elec-hero-sub-label">平均每日用電</div>
+        <div class="elec-hero-sub-val">NT$ ${cur.avgCost} <span style="font-size:12px; font-weight:600; opacity:0.75;">(${cur.avgKwh}度)</span></div>
+      </div>
+      <div class="elec-hero-sub">
+        <div class="elec-hero-sub-label">${rightLabel}</div>
+        <div class="elec-hero-sub-val">${rightVal}</div>
+      </div>
+    </div>
+  `;
+}
+
+function setElecChartMode(mode) {
+  hapticSelection();
+  elecChartMode = mode;
+  document.querySelectorAll('.elec-seg-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+  renderElecChart();
+}
+
+function renderElecChart() {
+  const body = document.getElementById('elecChartBody');
+  const validRows = allElectricity.filter(r => !r.isBaseline);
+  if (validRows.length === 0) {
+    body.innerHTML = '<div class="empty-state" style="padding:20px 0;">尚無足夠資料繪製圖表</div>';
+    return;
+  }
+
+  if (elecChartMode === '14d') {
+    const recent = validRows.slice(-14);
+    const maxKwh = Math.max(...recent.map(r => r.kwh || 0), 1);
+
+    body.innerHTML = `
+      <div class="elec-bars-wrap">
+        ${recent.map(r => {
+          const kwh = r.kwh || 0;
+          const cost = Math.round(r.cost || 0);
+          const pct = Math.max(4, Math.round((kwh / maxKwh) * 100));
+          const cls = kwh === 0 ? 'zero' : (kwh >= maxKwh && maxKwh > 0 ? 'peak' : '');
+          const shortDate = r.date.slice(5).replace('-', '/');
+          return `
+            <div class="elec-bar-col" onclick="openElecFormModal('${r.date}')">
+              <div class="elec-bar-val">${kwh > 0 ? '$' + cost : '0'}</div>
+              <div class="elec-bar-track">
+                <div class="elec-bar-fill ${cls}" style="height:${kwh === 0 ? 4 : pct}%;"></div>
+              </div>
+              <div class="elec-bar-label">${shortDate}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else {
+    const months = getElectricityMonths();
+    const summaries = months.map(m => ({ month: m, ...getMonthElectricitySummary(m) }));
+    const maxCost = Math.max(...summaries.map(s => s.totalCost), 1);
+
+    body.innerHTML = `
+      <div class="elec-month-bars">
+        ${summaries.map(s => {
+          const pct = Math.max(4, Math.round((s.totalCost / maxCost) * 100));
+          return `
+            <div class="elec-month-row" onclick="selectElecMonth('${s.month}')">
+              <div class="elec-month-name">${s.month.slice(2).replace('-', '/')}</div>
+              <div class="elec-month-track">
+                <div class="elec-month-fill" style="width:${pct}%;"></div>
+              </div>
+              <div class="elec-month-num">
+                NT$ ${s.totalCost.toLocaleString()}
+                <span>日均 $${s.avgCost} (${s.days}天)</span>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+}
+
+function renderElecFunStats() {
+  const grid = document.getElementById('elecFunStatsGrid');
+  const validRows = allElectricity.filter(r => !r.isBaseline);
+  if (validRows.length === 0) {
+    grid.innerHTML = '';
+    return;
+  }
+
+  const nonZero = validRows.filter(r => (r.kwh || 0) > 0);
+  const zeroCount = validRows.length - nonZero.length;
+
+  const maxRow = validRows.reduce((best, r) => (!best || (r.kwh || 0) > (best.kwh || 0)) ? r : best, null);
+  const minRow = nonZero.reduce((best, r) => (!best || (r.kwh || 0) < (best.kwh || 0)) ? r : best, null);
+
+  const weekdayRows = nonZero.filter(r => !['六', '日'].includes(r.weekday));
+  const weekendRows = nonZero.filter(r => ['六', '日'].includes(r.weekday));
+
+  const avgOf = arr => arr.length
+    ? {
+        kwh: Math.round((arr.reduce((s, r) => s + (r.kwh || 0), 0) / arr.length) * 10) / 10,
+        cost: Math.round(arr.reduce((s, r) => s + (r.cost || 0), 0) / arr.length)
+      }
+    : { kwh: 0, cost: 0 };
+
+  const wdAvg = avgOf(weekdayRows);
+  const weAvg = avgOf(weekendRows);
+
+  grid.innerHTML = `
+    <div class="elec-fun-tile">
+      <div class="elec-fun-label">🔥 歷史最耗電</div>
+      <div class="elec-fun-val">${maxRow ? `NT$ ${Math.round(maxRow.cost)} (${maxRow.kwh}度)` : '-'}</div>
+      <div class="elec-fun-sub">${maxRow ? `${formatDisplayDate(maxRow.date)} (${maxRow.weekday})` : ''}</div>
+    </div>
+    <div class="elec-fun-tile">
+      <div class="elec-fun-label">🌿 歷史最省電</div>
+      <div class="elec-fun-val">${minRow ? `NT$ ${Math.round(minRow.cost)} (${minRow.kwh}度)` : '-'}</div>
+      <div class="elec-fun-sub">${minRow ? `${formatDisplayDate(minRow.date)}${zeroCount > 0 ? ` · 另 ${zeroCount} 天 0 度` : ''}` : ''}</div>
+    </div>
+    <div class="elec-fun-tile">
+      <div class="elec-fun-label">💼 平日日均</div>
+      <div class="elec-fun-val">NT$ ${wdAvg.cost} / 天</div>
+      <div class="elec-fun-sub">平均 ${wdAvg.kwh} 度（不含 0 度日）</div>
+    </div>
+    <div class="elec-fun-tile">
+      <div class="elec-fun-label">🛋️ 假日日均</div>
+      <div class="elec-fun-val">NT$ ${weAvg.cost} / 天</div>
+      <div class="elec-fun-sub">平均 ${weAvg.kwh} 度（週六日）</div>
+    </div>
+  `;
+}
+
+function renderElecDailyList() {
+  const listEl = document.getElementById('elecDailyList');
+  const titleEl = document.getElementById('elecListTitle');
+  const subEl = document.getElementById('elecListSub');
+
+  if (!selectedElecMonth) {
+    listEl.innerHTML = '<div class="empty-state" style="padding:20px 0;">尚無紀錄</div>';
+    return;
+  }
+
+  const rows = allElectricity
+    .filter(r => r.date && r.date.startsWith(selectedElecMonth))
+    .slice()
+    .reverse();
+
+  titleEl.textContent = `📅 ${selectedElecMonth.replace('-', '/')} 每日明細`;
+  subEl.textContent = `共 ${rows.length} 筆（點擊可修改）`;
+
+  if (rows.length === 0) {
+    listEl.innerHTML = '<div class="empty-state" style="padding:20px 0;">這個月還沒有抄表紀錄</div>';
+    return;
+  }
+
+  listEl.innerHTML = rows.map(r => {
+    const shortDate = `${r.date.slice(5).replace('-', '/')} (${r.weekday || getWeekdayZhClient(r.date)})`;
+    let kwhText = '';
+    let costText = '';
+    let costClass = 'elec-day-cost';
+
+    if (r.isBaseline) {
+      kwhText = '起始基準';
+      costText = '-';
+      costClass += ' muted';
+    } else if ((r.kwh || 0) === 0) {
+      kwhText = '0 度';
+      costText = 'NT$ 0';
+      costClass += ' muted';
+    } else {
+      kwhText = `${r.kwh} 度`;
+      costText = `NT$ ${Math.round(r.cost)}`;
+      if (r.kwh >= 9) costClass += ' high';
+    }
+
+    return `
+      <div class="elec-day-row" onclick="openElecFormModal('${r.date}')">
+        <div class="elec-day-left">
+          <span class="elec-day-date">${escapeHtml(shortDate)}</span>
+          <span class="elec-day-meter">電表 ${Number(r.meter).toLocaleString()}</span>
+        </div>
+        <div class="elec-day-right">
+          <span class="elec-day-kwh">${kwhText}</span>
+          <span class="${costClass}">${costText}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function getWeekdayZhClient(dateStr) {
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3) return '';
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return ['日', '一', '二', '三', '四', '五', '六'][d.getDay()] || '';
+}
+
+function openElecFormModal(dateStr) {
+  hapticImpact('LIGHT');
+  const existing = dateStr ? allElectricity.find(r => r.date === dateStr) : null;
+  const isEdit = Boolean(existing);
+
+  document.getElementById('elecFormTitle').textContent = isEdit ? '編輯電費紀錄' : '新增電費抄表';
+  document.getElementById('btnDeleteElec').style.display = isEdit ? 'block' : 'none';
+
+  if (isEdit) {
+    document.getElementById('editElecRowNumber').value = existing.rowNumber || '';
+    document.getElementById('editElecOrigDate').value = existing.date;
+    document.getElementById('eDate').value = existing.date;
+    document.getElementById('eMeter').value = existing.meter;
+  } else {
+    document.getElementById('editElecRowNumber').value = '';
+    document.getElementById('editElecOrigDate').value = '';
+    document.getElementById('eDate').value = getTodayDateString();
+    document.getElementById('eMeter').value = '';
+  }
+
+  updateElecFormPreview();
+  document.getElementById('elecFormModal').classList.add('show');
+}
+
+function updateElecFormPreview() {
+  const hint = document.getElementById('eFormPreviewHint');
+  const dateVal = document.getElementById('eDate').value;
+  const meterRaw = document.getElementById('eMeter').value.trim();
+
+  const prevRecord = allElectricity
+    .filter(r => r.date && (!dateVal || r.date < dateVal))
+    .slice(-1)[0];
+
+  if (!meterRaw) {
+    hint.textContent = prevRecord
+      ? `前一次 (${prevRecord.date.slice(5).replace('-', '/')}) 度數為 ${Number(prevRecord.meter).toLocaleString()}，固定 1 度 NT$5`
+      : '固定 1 度 NT$5，輸入後即時預覽當日度數與電費';
+    return;
+  }
+
+  const meterNum = Number(meterRaw);
+  if (isNaN(meterNum) || meterNum <= 0) {
+    hint.textContent = '請輸入有效的電表數字';
+    return;
+  }
+
+  if (!prevRecord) {
+    hint.textContent = `起始讀數：${meterNum.toLocaleString()} 度`;
+    return;
+  }
+
+  const diff = Math.round((meterNum - prevRecord.meter) * 100) / 100;
+  if (diff < 0) {
+    hint.textContent = `⚠️ 低於前一次讀數 (${prevRecord.meter})，請確認數字`;
+  } else {
+    hint.textContent = `與 ${prevRecord.date.slice(5).replace('-', '/')} 相比：用電 ${diff} 度 ＝ NT$ ${Math.round(diff * ELECTRICITY_UNIT_PRICE).toLocaleString()}`;
+  }
+}
+
+async function handleSaveElec() {
+  const dateVal = document.getElementById('eDate').value;
+  const meterRaw = document.getElementById('eMeter').value.trim();
+  const meterNum = Number(meterRaw);
+
+  if (!dateVal) {
+    hapticNotify('WARNING');
+    showToast('請選擇日期！');
+    return;
+  }
+  if (!meterRaw || isNaN(meterNum) || meterNum <= 0) {
+    hapticNotify('WARNING');
+    showToast('請輸入正確的電表度數！');
+    return;
+  }
+
+  const btn = document.getElementById('btnSaveElec');
+  btn.disabled = true;
+  btn.textContent = '儲存中...';
+
+  try {
+    const res = await postApiAction({
+      action: 'saveElectricity',
+      payload: {
+        date: dateVal,
+        meter: meterNum,
+        rowNumber: document.getElementById('editElecRowNumber').value || null
+      }
+    });
+    if (Array.isArray(res.electricity)) {
+      allElectricity = res.electricity;
+    }
+    selectedElecMonth = dateVal.slice(0, 7);
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    closeModal('elecFormModal');
+    renderElectricityTab(false);
+    hapticNotify('SUCCESS');
+    showToast('⚡ 電費紀錄已同步儲存');
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('儲存失敗：' + (err.message || String(err)));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '儲存紀錄';
+  }
+}
+
+async function handleDeleteElec() {
+  const rowNumber = document.getElementById('editElecRowNumber').value;
+  const origDate = document.getElementById('editElecOrigDate').value;
+  if (!origDate || !confirm(`確定要刪除 ${formatDisplayDate(origDate)} 的電費紀錄嗎？`)) return;
+
+  const btn = document.getElementById('btnDeleteElec');
+  btn.disabled = true;
+
+  try {
+    const res = await postApiAction({
+      action: 'deleteElectricity',
+      rowNumber: rowNumber,
+      date: origDate
+    });
+    if (Array.isArray(res.electricity)) {
+      allElectricity = res.electricity;
+    }
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    closeModal('elecFormModal');
+    renderElectricityTab(false);
+    hapticNotify('SUCCESS');
+    showToast('已刪除該日電費紀錄');
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('刪除失敗：' + (err.message || String(err)));
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // ===== 設定 Modal =====
