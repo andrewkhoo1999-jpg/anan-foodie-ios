@@ -2,7 +2,21 @@ const SHEET_NAME = 'AppSheet資料庫';
 const VISITS_SHEET_NAME = '造訪紀錄';
 const ELECTRICITY_SHEET_NAME = '電費';
 const ELECTRICITY_UNIT_PRICE = 5;
+const CLEANING_SHEET_NAME = '清洗提醒';
 const PHOTO_FOLDER_NAME = '安安吃貨大全_照片';
+
+const DEFAULT_CLEANING_ITEMS = [
+  { name: '睡覺枕頭套', cycleDays: 7 },
+  { name: '床單', cycleDays: 14 },
+  { name: '沙發上的枕頭套', cycleDays: 20 },
+  { name: '阿賢賢的被被', cycleDays: 25 },
+  { name: '阿安安的被被', cycleDays: 25 },
+  { name: '沙發套', cycleDays: 30 },
+  { name: '勁柴', cycleDays: 30 },
+  { name: '栗ちゃん', cycleDays: 30 },
+  { name: 'タコピー', cycleDays: 30 },
+  { name: '鮑勃', cycleDays: 15 }
+];
 
 /**
  * 網頁版 & iOS App JSON API 共用入口
@@ -18,9 +32,10 @@ function doGet(e) {
     return jsonResponse_({
       success: true,
       app: '安安吃貨大全',
-      version: '4.0',
+      version: '5.0',
       supportsVisits: true,
-      supportsElectricity: true
+      supportsElectricity: true,
+      supportsCleaning: true
     });
   }
 
@@ -31,7 +46,8 @@ function doGet(e) {
         updatedAt: new Date().toISOString(),
         list: getRestaurants(),
         visits: getAllVisits(),
-        electricity: getElectricityRecords()
+        electricity: getElectricityRecords(),
+        cleaning: getCleaningItems()
       });
     } catch (err) {
       return jsonResponse_({
@@ -47,6 +63,21 @@ function doGet(e) {
         success: true,
         updatedAt: new Date().toISOString(),
         electricity: getElectricityRecords()
+      });
+    } catch (err) {
+      return jsonResponse_({
+        success: false,
+        error: err.message || String(err)
+      });
+    }
+  }
+
+  if (action === 'cleaning') {
+    try {
+      return jsonResponse_({
+        success: true,
+        updatedAt: new Date().toISOString(),
+        cleaning: getCleaningItems()
       });
     } catch (err) {
       return jsonResponse_({
@@ -112,13 +143,26 @@ function doPost(e) {
       return jsonResponse_(deleteElectricityRecord(body.rowNumber, body.date));
     }
 
+    if (action === 'saveCleaningItem') {
+      return jsonResponse_(saveCleaningItem(body.payload || {}));
+    }
+
+    if (action === 'markCleaned') {
+      return jsonResponse_(markCleaningItemDone(body.payload || {}));
+    }
+
+    if (action === 'deleteCleaningItem') {
+      return jsonResponse_(deleteCleaningItem(body.id));
+    }
+
     if (action === 'list') {
       return jsonResponse_({
         success: true,
         updatedAt: new Date().toISOString(),
         list: getRestaurants(),
         visits: getAllVisits(),
-        electricity: getElectricityRecords()
+        electricity: getElectricityRecords(),
+        cleaning: getCleaningItems()
       });
     }
 
@@ -722,6 +766,285 @@ function getWeekdayZh_(dateStr) {
   if (parts.length !== 3) return '';
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
   return ['日', '一', '二', '三', '四', '五', '六'][d.getDay()] || '';
+}
+
+// ===== 清洗提醒（動態依實際清洗日推算下次週期） =====
+
+function ensureCleaningSheet_(ss) {
+  let sheet = ss.getSheetByName(CLEANING_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(CLEANING_SHEET_NAME);
+    const headers = [['物品ID', '物品名稱', '清洗週期(天)', '上次清洗日期', '下次建議清洗', '累計次數', '清洗紀錄JSON']];
+    sheet.getRange(1, 1, 1, 7).setValues(headers);
+    sheet.getRange(1, 1, 1, 7)
+      .setFontWeight('bold')
+      .setBackground('#4b89a8')
+      .setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+    sheet.getRange('D:E').setNumberFormat('@');
+
+    // 初始化預設 10 項房間用品（尚未開始計時）
+    const seedRows = DEFAULT_CLEANING_ITEMS.map((item, idx) => {
+      const r = idx + 2;
+      const id = 'C' + String(idx + 1).padStart(3, '0');
+      return [
+        id,
+        item.name,
+        item.cycleDays,
+        '',
+        `=IF(D${r}="", "", TEXT(DATEVALUE(D${r})+C${r}, "yyyy-mm-dd"))`,
+        0,
+        '[]'
+      ];
+    });
+    sheet.getRange(2, 1, seedRows.length, 7).setValues(seedRows);
+    SpreadsheetApp.flush();
+  }
+  return sheet;
+}
+
+function getCleaningItems() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ensureCleaningSheet_(ss);
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+
+  const tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
+  const rows = sheet.getRange(2, 1, lastRow - 1, 7).getValues();
+  const items = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const name = String(row[1] || '').trim();
+    if (!name) continue;
+
+    const id = String(row[0] || ('C' + String(i + 1).padStart(3, '0')));
+    const cycleDays = Math.max(1, Number(row[2]) || 7);
+    const lastWashedDate = normalizeSheetDate_(row[3], tz);
+    const nextDueDate = lastWashedDate ? addDaysToDateStr_(lastWashedDate, cycleDays) : '';
+
+    let history = [];
+    if (row[6]) {
+      try {
+        const parsed = JSON.parse(String(row[6]));
+        if (Array.isArray(parsed)) {
+          history = parsed.map(d => normalizeSheetDate_(d, tz)).filter(Boolean);
+        }
+      } catch (_) {}
+    }
+
+    const washCount = Math.max(Number(row[5]) || 0, history.length);
+
+    items.push({
+      rowNumber: i + 2,
+      id: id,
+      name: name,
+      cycleDays: cycleDays,
+      lastWashedDate: lastWashedDate,
+      nextDueDate: nextDueDate,
+      washCount: washCount,
+      history: history
+    });
+  }
+
+  return items;
+}
+
+function saveCleaningItem(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureCleaningSheet_(ss);
+    const tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
+
+    const name = String(payload.name || '').trim();
+    const cycleDays = Math.max(1, Math.round(Number(payload.cycleDays) || 0));
+    if (!name) throw new Error('請輸入物品名稱');
+    if (!cycleDays || cycleDays < 1) throw new Error('請輸入正確的清洗週期天數');
+
+    const lastWashedInput = payload.lastWashedDate ? normalizeSheetDate_(payload.lastWashedDate, tz) : '';
+    const itemId = String(payload.id || '').trim();
+    const targetRow = findCleaningRowById_(sheet, itemId);
+
+    if (targetRow) {
+      const existingRow = sheet.getRange(targetRow, 1, 1, 7).getValues()[0];
+      let history = [];
+      try {
+        const parsed = JSON.parse(String(existingRow[6] || '[]'));
+        if (Array.isArray(parsed)) history = parsed.map(d => normalizeSheetDate_(d, tz)).filter(Boolean);
+      } catch (_) {}
+
+      let washCount = Number(existingRow[5]) || 0;
+      const prevDate = normalizeSheetDate_(existingRow[3], tz);
+
+      if (payload.clearLastWashed) {
+        history = [];
+        washCount = 0;
+      } else if (lastWashedInput && lastWashedInput !== prevDate) {
+        if (history.length > 0 && history[0] === prevDate) {
+          history[0] = lastWashedInput;
+        } else if (!history.includes(lastWashedInput)) {
+          history.unshift(lastWashedInput);
+        }
+        history = Array.from(new Set(history)).sort((a, b) => b.localeCompare(a)).slice(0, 30);
+        washCount = Math.max(washCount, history.length);
+      }
+
+      const finalLastDate = payload.clearLastWashed ? '' : lastWashedInput;
+      sheet.getRange(targetRow, 4, 1, 2).setNumberFormat('@');
+      sheet.getRange(targetRow, 2, 1, 6).setValues([[
+        name,
+        cycleDays,
+        finalLastDate,
+        `=IF(D${targetRow}="", "", TEXT(DATEVALUE(D${targetRow})+C${targetRow}, "yyyy-mm-dd"))`,
+        washCount,
+        JSON.stringify(history)
+      ]]);
+    } else {
+      const newRow = sheet.getLastRow() + 1;
+      const nextId = generateNextCleaningId_(sheet);
+      const history = lastWashedInput ? [lastWashedInput] : [];
+      const washCount = history.length;
+
+      sheet.getRange(newRow, 4, 1, 2).setNumberFormat('@');
+      sheet.getRange(newRow, 1, 1, 7).setValues([[
+        nextId,
+        name,
+        cycleDays,
+        lastWashedInput,
+        `=IF(D${newRow}="", "", TEXT(DATEVALUE(D${newRow})+C${newRow}, "yyyy-mm-dd"))`,
+        washCount,
+        JSON.stringify(history)
+      ]]);
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      success: true,
+      updatedAt: new Date().toISOString(),
+      cleaning: getCleaningItems()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function markCleaningItemDone(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureCleaningSheet_(ss);
+    const tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
+
+    const itemId = String(payload.id || '').trim();
+    const targetRow = findCleaningRowById_(sheet, itemId);
+    if (!targetRow) throw new Error('找不到該清洗項目');
+
+    const washedDate = normalizeSheetDate_(payload.date, tz) || Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    const existingRow = sheet.getRange(targetRow, 1, 1, 7).getValues()[0];
+
+    let history = [];
+    try {
+      const parsed = JSON.parse(String(existingRow[6] || '[]'));
+      if (Array.isArray(parsed)) history = parsed.map(d => normalizeSheetDate_(d, tz)).filter(Boolean);
+    } catch (_) {}
+
+    if (!history.includes(washedDate)) {
+      history.unshift(washedDate);
+    }
+    history = Array.from(new Set(history)).sort((a, b) => b.localeCompare(a)).slice(0, 30);
+
+    // 以最新一次實際清洗日作為推算下一次週期的基準
+    const latestWashed = history[0] || washedDate;
+    const prevCount = Number(existingRow[5]) || 0;
+    const washCount = Math.max(prevCount + (existingRow[3] === washedDate ? 0 : 1), history.length);
+
+    sheet.getRange(targetRow, 4, 1, 2).setNumberFormat('@');
+    sheet.getRange(targetRow, 4, 1, 4).setValues([[
+      latestWashed,
+      `=IF(D${targetRow}="", "", TEXT(DATEVALUE(D${targetRow})+C${targetRow}, "yyyy-mm-dd"))`,
+      washCount,
+      JSON.stringify(history)
+    ]]);
+
+    SpreadsheetApp.flush();
+    return {
+      success: true,
+      updatedAt: new Date().toISOString(),
+      cleaning: getCleaningItems()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteCleaningItem(id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(CLEANING_SHEET_NAME);
+    if (!sheet) {
+      return { success: true, updatedAt: new Date().toISOString(), cleaning: [] };
+    }
+
+    const targetRow = findCleaningRowById_(sheet, id);
+    if (targetRow && targetRow >= 2 && targetRow <= sheet.getLastRow()) {
+      sheet.deleteRow(targetRow);
+      // 修正下方列號位移後的公式參照
+      const lastRow = sheet.getLastRow();
+      for (let r = targetRow; r <= lastRow; r++) {
+        sheet.getRange(r, 5).setFormula(`=IF(D${r}="", "", TEXT(DATEVALUE(D${r})+C${r}, "yyyy-mm-dd"))`);
+      }
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      success: true,
+      updatedAt: new Date().toISOString(),
+      cleaning: getCleaningItems()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function findCleaningRowById_(sheet, id) {
+  if (!id) return null;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return null;
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || '') === String(id)) return i + 2;
+  }
+  return null;
+}
+
+function generateNextCleaningId_(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 'C001';
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues().flat();
+  let maxNum = 0;
+  ids.forEach(id => {
+    const m = String(id).match(/C(\d+)/i);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+  return 'C' + String(maxNum + 1).padStart(3, '0');
+}
+
+function addDaysToDateStr_(dateStr, days) {
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3) return '';
+  const d = new Date(parts[0], parts[1] - 1, parts[2] + Number(days || 0));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // ===== 工具函式 =====

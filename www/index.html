@@ -10,7 +10,7 @@
   <title>安安吃貨大全</title>
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" type="image/png" href="icon.png">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 
@@ -70,6 +70,33 @@
     </div>
 
     <div class="region-tabs" id="elecMonthTabs"></div>
+  </header>
+
+  <!-- 清洗提醒分頁頂部導覽列 -->
+  <header class="app-header" id="cleaningHeader" style="display:none;">
+    <div class="top-bar">
+      <div class="title-wrap">
+        <div class="clean-brand-badge">🧺</div>
+        <div class="title-text">
+          <div class="title-line">
+            <h1>清洗提醒</h1>
+            <span class="count-badge" id="cleanCountBadge">0 項</span>
+          </div>
+          <div class="sync-subtitle" id="cleanSyncSubtitle">同步清洗提醒清單...</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn-icon" aria-label="設定" onclick="openSettingsModal()">⚙️</button>
+        <button type="button" class="btn-clean-add" onclick="openCleaningFormModal()">＋ 新增物品</button>
+      </div>
+    </div>
+
+    <div class="region-tabs" id="cleanFilterTabs">
+      <button type="button" class="tab-btn active" data-clean-filter="ALL" onclick="setCleaningFilter('ALL')">全部</button>
+      <button type="button" class="tab-btn" data-clean-filter="DUE" onclick="setCleaningFilter('DUE')">該洗 / 快到期</button>
+      <button type="button" class="tab-btn" data-clean-filter="TRACKING" onclick="setCleaningFilter('TRACKING')">計時中</button>
+      <button type="button" class="tab-btn" data-clean-filter="UNSTARTED" onclick="setCleaningFilter('UNSTARTED')">尚未開始</button>
+    </div>
   </header>
 
   <!-- 分頁 1：吃貨大全 -->
@@ -215,10 +242,26 @@
     </section>
   </main>
 
+  <!-- 分頁 3：清洗提醒 -->
+  <main class="app-main" id="cleaningMain" style="display:none;">
+    <section class="clean-section">
+      <!-- 狀態統計三格 -->
+      <div class="clean-summary-grid" id="cleanSummaryGrid"></div>
+
+      <!-- 物品卡片列表 -->
+      <div class="clean-list" id="cleanList">
+        <div class="loading">
+          <div class="loading-spinner"></div>
+          <div>正在讀取清洗提醒清單...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
   <!-- 懸浮新增按鈕（僅吃貨分頁顯示，適配底部 Tab Bar 與安全區） -->
   <button type="button" class="fab" id="foodieFab" onclick="openFormModal()">＋ 新增餐廳</button>
 
-  <!-- 底部 iOS 分頁導覽列 -->
+  <!-- 底部 iOS 三分頁導覽列 -->
   <nav class="bottom-tabbar" aria-label="主分頁切換">
     <button type="button" class="bottom-tab active" data-app-tab="foodie" onclick="switchAppTab('foodie')">
       <span class="bottom-tab-icon">🍜</span>
@@ -227,6 +270,13 @@
     <button type="button" class="bottom-tab" data-app-tab="electricity" onclick="switchAppTab('electricity')">
       <span class="bottom-tab-icon">⚡</span>
       <span class="bottom-tab-label">電費紀錄</span>
+    </button>
+    <button type="button" class="bottom-tab" data-app-tab="cleaning" onclick="switchAppTab('cleaning')">
+      <span class="bottom-tab-icon-wrap">
+        <span class="bottom-tab-icon">🧺</span>
+        <span class="bottom-tab-badge" id="cleaningTabBadge" style="display:none;"></span>
+      </span>
+      <span class="bottom-tab-label">清洗提醒</span>
     </button>
   </nav>
 
@@ -455,6 +505,74 @@
     </div>
   </div>
 
+  <!-- 新增 / 編輯清洗物品 Modal -->
+  <div class="modal-backdrop" id="cleaningFormModal" onclick="onBackdropClick(event, 'cleaningFormModal')">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2 id="cleaningFormTitle">新增清洗物品</h2>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('cleaningFormModal')">✕</button>
+      </div>
+      <input type="hidden" id="editCleanId">
+
+      <div class="form-group">
+        <label for="cName">物品名稱 *</label>
+        <input type="text" class="form-control" id="cName" placeholder="例如：睡覺枕頭套、毛毯">
+      </div>
+
+      <div class="form-group">
+        <label for="cCycleDays">清洗週期（天）*</label>
+        <input type="number" class="form-control" id="cCycleDays" inputmode="numeric" min="1" step="1" placeholder="例如：14" oninput="syncCleanQuickChips()">
+        <div class="clean-quick-chips" id="cleanQuickChips">
+          <button type="button" class="quick-score-btn" data-days="7" onclick="pickCleanCycleDays(7)">7 天</button>
+          <button type="button" class="quick-score-btn" data-days="14" onclick="pickCleanCycleDays(14)">14 天</button>
+          <button type="button" class="quick-score-btn" data-days="15" onclick="pickCleanCycleDays(15)">15 天</button>
+          <button type="button" class="quick-score-btn" data-days="20" onclick="pickCleanCycleDays(20)">20 天</button>
+          <button type="button" class="quick-score-btn" data-days="25" onclick="pickCleanCycleDays(25)">25 天</button>
+          <button type="button" class="quick-score-btn" data-days="30" onclick="pickCleanCycleDays(30)">30 天</button>
+        </div>
+      </div>
+
+      <div class="form-group" id="cLastDateGroup">
+        <label for="cLastDate">
+          <span>上次清洗日期（選填，留空則待首次記錄）</span>
+        </label>
+        <div class="clean-date-row">
+          <input type="date" class="form-control" id="cLastDate">
+          <button type="button" class="action-btn" id="btnClearCleanDate" onclick="clearCleanLastDate()">清除重置</button>
+        </div>
+        <p class="field-hint" id="cHistoryHint"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-del" id="btnDeleteClean" style="display:none;" onclick="handleDeleteCleaningItem()">刪除</button>
+        <button type="button" class="btn-save" id="btnSaveClean" onclick="handleSaveCleaningItem()">儲存物品</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 選擇清洗日期 Modal（補登非今天的實際清洗日） -->
+  <div class="modal-backdrop" id="cleaningWashModal" onclick="onBackdropClick(event, 'cleaningWashModal')">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2 id="cleanWashTitle">🫧 記錄清洗日期</h2>
+        <button type="button" class="close-btn" aria-label="關閉" onclick="closeModal('cleaningWashModal')">✕</button>
+      </div>
+      <input type="hidden" id="washCleanId">
+
+      <div class="form-group">
+        <label for="cwDate">實際清洗日期 *</label>
+        <input type="date" class="form-control" id="cwDate" onchange="updateCleanWashPreview()">
+        <p class="field-hint" id="cwPreviewHint"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-save" id="btnConfirmWash" onclick="handleConfirmWashDate()">✅ 確認記錄清洗</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 設定與同步 Modal -->
   <div class="modal-backdrop" id="settingsModal" onclick="onBackdropClick(event, 'settingsModal')">
     <div class="modal-sheet">
@@ -496,6 +614,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

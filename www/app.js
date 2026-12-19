@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   CACHE_LIST: 'anan_foodie_cache_list_v1',
   CACHE_VISITS: 'anan_foodie_cache_visits_v1',
   CACHE_ELECTRICITY: 'anan_foodie_cache_elec_v1',
+  CACHE_CLEANING: 'anan_foodie_cache_clean_v1',
   CACHE_TIME: 'anan_foodie_cache_time_v1'
 };
 
@@ -31,10 +32,12 @@ const BUILTIN_CUISINES = [
 let allRestaurants = [];
 let allVisits = [];
 let allElectricity = [];
+let allCleaning = [];
 let activeAppTab = 'foodie';
 let selectedElecMonth = '';
 let elecChartMode = '14d';
 let skippedElecCheckinDate = '';
+let cleaningFilter = 'ALL';
 // 空 Set 代表「全部」，有值代表複選的地區集合（預設先選台南）
 let selectedRegions = new Set(['台南']);
 let filteredCache = [];
@@ -100,7 +103,7 @@ function getMapProvider() {
   return localStorage.getItem(STORAGE_KEYS.MAP_PROVIDER) || 'google';
 }
 
-function saveCache(list, isoTime, visits, electricity) {
+function saveCache(list, isoTime, visits, electricity, cleaning) {
   try {
     localStorage.setItem(STORAGE_KEYS.CACHE_LIST, JSON.stringify(list));
     if (Array.isArray(visits)) {
@@ -109,8 +112,22 @@ function saveCache(list, isoTime, visits, electricity) {
     if (Array.isArray(electricity)) {
       localStorage.setItem(STORAGE_KEYS.CACHE_ELECTRICITY, JSON.stringify(electricity));
     }
+    if (Array.isArray(cleaning)) {
+      localStorage.setItem(STORAGE_KEYS.CACHE_CLEANING, JSON.stringify(cleaning));
+    }
     localStorage.setItem(STORAGE_KEYS.CACHE_TIME, isoTime || new Date().toISOString());
   } catch (_) {}
+}
+
+function loadCleaningCache() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CACHE_CLEANING);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
 }
 
 function loadElectricityCache() {
@@ -159,6 +176,8 @@ function updateSyncSubtitle(text) {
   if (el) el.textContent = text;
   const el2 = document.getElementById('elecSyncSubtitle');
   if (el2) el2.textContent = text;
+  const el3 = document.getElementById('cleanSyncSubtitle');
+  if (el3) el3.textContent = text;
 }
 
 function showNotice(title, desc) {
@@ -218,14 +237,20 @@ async function fetchRestaurantsFromApi(showFeedback = false) {
     if (Array.isArray(data.electricity)) {
       allElectricity = data.electricity;
     }
+    if (Array.isArray(data.cleaning)) {
+      allCleaning = data.cleaning;
+    }
     const syncTime = data.updatedAt || new Date().toISOString();
-    saveCache(allRestaurants, syncTime, allVisits, allElectricity);
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity, allCleaning);
     syncDynamicSelectOptions();
     hideNotice();
     updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    updateCleaningTabBadge();
     renderList();
     if (activeAppTab === 'electricity') {
       renderElectricityTab(false);
+    } else if (activeAppTab === 'cleaning') {
+      renderCleaningTab();
     }
     if (currentVisitsRestaurant && document.getElementById('visitsModal').classList.contains('show')) {
       renderVisitsModalContent();
@@ -292,6 +317,8 @@ window.addEventListener('DOMContentLoaded', () => {
   const cached = loadCache();
   allVisits = loadVisitsCache();
   allElectricity = loadElectricityCache();
+  allCleaning = loadCleaningCache();
+  updateCleaningTabBadge();
   if (cached && cached.length > 0) {
     allRestaurants = cached;
     syncDynamicSelectOptions();
@@ -1262,7 +1289,7 @@ function closePhotoLightbox() {
   lightboxIndex = 0;
 }
 
-// ===== 底部雙分頁切換與電費紀錄功能 =====
+// ===== 底部三分頁切換與電費／清洗提醒功能 =====
 function switchAppTab(tab) {
   hapticImpact('LIGHT');
   activeAppTab = tab;
@@ -1272,17 +1299,25 @@ function switchAppTab(tab) {
   });
 
   const isFoodie = tab === 'foodie';
+  const isElec = tab === 'electricity';
+  const isClean = tab === 'cleaning';
+
   document.getElementById('foodieHeader').style.display = isFoodie ? '' : 'none';
   document.getElementById('foodieMain').style.display = isFoodie ? '' : 'none';
   document.getElementById('foodieFab').style.display = isFoodie ? '' : 'none';
 
-  document.getElementById('elecHeader').style.display = isFoodie ? 'none' : '';
-  document.getElementById('elecMain').style.display = isFoodie ? 'none' : '';
+  document.getElementById('elecHeader').style.display = isElec ? '' : 'none';
+  document.getElementById('elecMain').style.display = isElec ? '' : 'none';
+
+  document.getElementById('cleaningHeader').style.display = isClean ? '' : 'none';
+  document.getElementById('cleaningMain').style.display = isClean ? '' : 'none';
 
   window.scrollTo({ top: 0, behavior: 'auto' });
 
-  if (!isFoodie) {
+  if (isElec) {
     renderElectricityTab(true);
+  } else if (isClean) {
+    renderCleaningTab();
   }
 }
 
@@ -1852,6 +1887,434 @@ async function handleDeleteElec() {
     renderElectricityTab(false);
     hapticNotify('SUCCESS');
     showToast('已刪除該日電費紀錄');
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('刪除失敗：' + (err.message || String(err)));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ===== 清洗提醒分頁（動態週期推算） =====
+function parseLocalYmd(dateStr) {
+  if (!dateStr) return null;
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
+function addDaysLocal(dateStr, days) {
+  const d = parseLocalYmd(dateStr);
+  if (!d) return '';
+  d.setDate(d.getDate() + Number(days || 0));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function computeCleaningState(item) {
+  const cycle = Math.max(1, Number(item.cycleDays) || 7);
+  if (!item.lastWashedDate) {
+    return {
+      status: 'unstarted',
+      daysLeft: null,
+      daysElapsed: null,
+      nextDueDate: '',
+      progressPct: 0,
+      sortRank: 30000
+    };
+  }
+
+  const today = parseLocalYmd(getTodayDateString());
+  const last = parseLocalYmd(item.lastWashedDate);
+  const nextDueDate = addDaysLocal(item.lastWashedDate, cycle);
+  const nextDue = parseLocalYmd(nextDueDate);
+
+  const msPerDay = 86400000;
+  const daysElapsed = Math.max(0, Math.round((today - last) / msPerDay));
+  const daysLeft = Math.round((nextDue - today) / msPerDay);
+  const progressPct = Math.max(4, Math.min(100, Math.round((daysElapsed / cycle) * 100)));
+
+  let status = 'ok';
+  let sortRank = 20000 + daysLeft;
+  if (daysLeft < 0) {
+    status = 'overdue';
+    sortRank = daysLeft; // 越逾期越排最前（負數越小）
+  } else if (daysLeft === 0) {
+    status = 'today';
+    sortRank = 1000;
+  } else if (daysLeft <= 3) {
+    status = 'soon';
+    sortRank = 2000 + daysLeft;
+  }
+
+  return { status, daysLeft, daysElapsed, nextDueDate, progressPct, sortRank };
+}
+
+function updateCleaningTabBadge() {
+  const badge = document.getElementById('cleaningTabBadge');
+  if (!badge) return;
+  let urgentCount = 0;
+  allCleaning.forEach(item => {
+    const st = computeCleaningState(item);
+    if (st.status === 'overdue' || st.status === 'today') {
+      urgentCount++;
+    }
+  });
+  if (urgentCount > 0) {
+    badge.textContent = urgentCount > 9 ? '9+' : String(urgentCount);
+    badge.style.display = 'inline-block';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+function setCleaningFilter(filter) {
+  hapticImpact('LIGHT');
+  cleaningFilter = filter;
+  document.querySelectorAll('#cleanFilterTabs .tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.cleanFilter === filter);
+  });
+  renderCleaningTab();
+}
+
+function renderCleaningTab() {
+  updateCleaningTabBadge();
+  document.getElementById('cleanCountBadge').textContent = `${allCleaning.length} 項`;
+
+  const enriched = allCleaning.map((item, idx) => ({
+    item,
+    idx,
+    st: computeCleaningState(item)
+  }));
+
+  let dueNowCount = 0;
+  let soonCount = 0;
+  let unstartedCount = 0;
+  enriched.forEach(({ st }) => {
+    if (st.status === 'overdue' || st.status === 'today') dueNowCount++;
+    else if (st.status === 'soon') soonCount++;
+    else if (st.status === 'unstarted') unstartedCount++;
+  });
+
+  document.getElementById('cleanSummaryGrid').innerHTML = `
+    <div class="clean-sum-card ${dueNowCount > 0 ? 'alert' : ''}" onclick="setCleaningFilter('DUE')">
+      <div class="clean-sum-num">${dueNowCount}</div>
+      <div class="clean-sum-label">該洗了</div>
+    </div>
+    <div class="clean-sum-card ${soonCount > 0 ? 'soon' : ''}" onclick="setCleaningFilter('DUE')">
+      <div class="clean-sum-num">${soonCount}</div>
+      <div class="clean-sum-label">3 天內到期</div>
+    </div>
+    <div class="clean-sum-card" onclick="setCleaningFilter('UNSTARTED')">
+      <div class="clean-sum-num">${unstartedCount}</div>
+      <div class="clean-sum-label">尚未開始</div>
+    </div>
+  `;
+
+  const filtered = enriched.filter(({ st }) => {
+    if (cleaningFilter === 'DUE') return ['overdue', 'today', 'soon'].includes(st.status);
+    if (cleaningFilter === 'TRACKING') return st.status !== 'unstarted';
+    if (cleaningFilter === 'UNSTARTED') return st.status === 'unstarted';
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (a.st.sortRank !== b.st.sortRank) return a.st.sortRank - b.st.sortRank;
+    return a.idx - b.idx;
+  });
+
+  const listEl = document.getElementById('cleanList');
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div class="empty-state">這個分類目前沒有項目 🧺</div>';
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(({ item, st }) => {
+    let cardClass = 'clean-card';
+    let badgeClass = 'clean-status-badge';
+    let badgeText = '';
+    let metaText = '';
+    let progClass = 'clean-progress-fill';
+    let primaryBtnText = '✅ 今天洗好了';
+    let primaryBtnUrgent = false;
+
+    if (st.status === 'unstarted') {
+      badgeClass += ' unstarted';
+      badgeText = '待首次記錄';
+      metaText = '尚未記錄第一次清洗，記錄後就會自動開始推算下一次時間';
+      primaryBtnText = '🫧 記錄今天首次清洗';
+    } else if (st.status === 'overdue') {
+      cardClass += ' overdue';
+      badgeClass += ' overdue';
+      badgeText = `已逾期 ${Math.abs(st.daysLeft)} 天`;
+      metaText = `上次：${formatDisplayDate(item.lastWashedDate)} ｜ 原訂：${formatDisplayDate(st.nextDueDate)}${item.washCount > 0 ? ` · 累計 ${item.washCount} 次` : ''}`;
+      progClass += ' overdue';
+      primaryBtnUrgent = true;
+    } else if (st.status === 'today') {
+      cardClass += ' due-today';
+      badgeClass += ' today';
+      badgeText = '今天該洗囉';
+      metaText = `上次：${formatDisplayDate(item.lastWashedDate)} ｜ 下次：今天${item.washCount > 0 ? ` · 累計 ${item.washCount} 次` : ''}`;
+      progClass += ' soon';
+      primaryBtnUrgent = true;
+    } else if (st.status === 'soon') {
+      badgeClass += ' soon';
+      badgeText = `還有 ${st.daysLeft} 天`;
+      metaText = `上次：${formatDisplayDate(item.lastWashedDate)} ｜ 預計：${formatDisplayDate(st.nextDueDate)}${item.washCount > 0 ? ` · 累計 ${item.washCount} 次` : ''}`;
+      progClass += ' soon';
+    } else {
+      badgeClass += ' ok';
+      badgeText = `還有 ${st.daysLeft} 天`;
+      metaText = `上次：${formatDisplayDate(item.lastWashedDate)} ｜ 預計：${formatDisplayDate(st.nextDueDate)}${item.washCount > 0 ? ` · 累計 ${item.washCount} 次` : ''}`;
+    }
+
+    const progressHtml = st.status !== 'unstarted'
+      ? `<div class="clean-progress-track"><div class="${progClass}" style="width:${st.progressPct}%;"></div></div>`
+      : '';
+
+    return `
+      <article class="${cardClass}">
+        <div class="clean-card-top">
+          <div class="clean-title-row">
+            <h3 class="clean-name">${escapeHtml(item.name)}</h3>
+            <span class="clean-cycle-pill">每 ${item.cycleDays} 天</span>
+          </div>
+          <span class="${badgeClass}">${badgeText}</span>
+        </div>
+        <div class="clean-meta">${escapeHtml(metaText)}</div>
+        ${progressHtml}
+        <div class="clean-card-actions">
+          <button type="button" class="btn-clean-done ${primaryBtnUrgent ? 'urgent' : ''}" id="cleanDoneBtn_${escapeHtml(item.id)}" onclick="quickMarkCleanedToday('${escapeHtml(item.id)}')">${primaryBtnText}</button>
+          <button type="button" class="action-btn" onclick="openCleanWashModal('${escapeHtml(item.id)}')">📅 選日期</button>
+          <button type="button" class="action-btn" aria-label="編輯物品" onclick="openCleaningFormModal('${escapeHtml(item.id)}')">✏️</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function quickMarkCleanedToday(id) {
+  const item = allCleaning.find(x => x.id === id);
+  if (!item) return;
+
+  const btn = document.getElementById(`cleanDoneBtn_${id}`);
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '記錄中...';
+  }
+
+  const todayStr = getTodayDateString();
+  try {
+    const res = await postApiAction({
+      action: 'markCleaned',
+      payload: { id, date: todayStr }
+    });
+    if (Array.isArray(res.cleaning)) {
+      allCleaning = res.cleaning;
+    }
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity, allCleaning);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    renderCleaningTab();
+    hapticNotify('SUCCESS');
+    const nextDue = addDaysLocal(todayStr, item.cycleDays);
+    showToast(`🫧 ${item.name} 已記錄！下次預計 ${formatDisplayDate(nextDue)}`);
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('記錄失敗：' + (err.message || String(err)));
+    if (btn) {
+      btn.disabled = false;
+      renderCleaningTab();
+    }
+  }
+}
+
+function openCleanWashModal(id) {
+  const item = allCleaning.find(x => x.id === id);
+  if (!item) return;
+  hapticImpact('LIGHT');
+  document.getElementById('washCleanId').value = item.id;
+  document.getElementById('cleanWashTitle').textContent = `🫧 ${item.name}`;
+  document.getElementById('cwDate').value = getTodayDateString();
+  updateCleanWashPreview();
+  document.getElementById('cleaningWashModal').classList.add('show');
+}
+
+function updateCleanWashPreview() {
+  const id = document.getElementById('washCleanId').value;
+  const item = allCleaning.find(x => x.id === id);
+  const dateVal = document.getElementById('cwDate').value;
+  const hint = document.getElementById('cwPreviewHint');
+  if (!item || !dateVal) {
+    hint.textContent = '';
+    return;
+  }
+  const nextDue = addDaysLocal(dateVal, item.cycleDays);
+  hint.textContent = `以 ${formatDisplayDate(dateVal)} 起算 ${item.cycleDays} 天 → 下次預計 ${formatDisplayDate(nextDue)} 清洗`;
+}
+
+async function handleConfirmWashDate() {
+  const id = document.getElementById('washCleanId').value;
+  const dateVal = document.getElementById('cwDate').value;
+  const item = allCleaning.find(x => x.id === id);
+  if (!id || !dateVal) {
+    hapticNotify('WARNING');
+    showToast('請選擇清洗日期');
+    return;
+  }
+
+  const btn = document.getElementById('btnConfirmWash');
+  btn.disabled = true;
+  btn.textContent = '儲存中...';
+
+  try {
+    const res = await postApiAction({
+      action: 'markCleaned',
+      payload: { id, date: dateVal }
+    });
+    if (Array.isArray(res.cleaning)) {
+      allCleaning = res.cleaning;
+    }
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity, allCleaning);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    closeModal('cleaningWashModal');
+    renderCleaningTab();
+    hapticNotify('SUCCESS');
+    const nextDue = item ? addDaysLocal(dateVal, item.cycleDays) : '';
+    showToast(nextDue ? `🫧 已記錄！下次預計 ${formatDisplayDate(nextDue)}` : '🫧 已記錄清洗日期');
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('儲存失敗：' + (err.message || String(err)));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✅ 確認記錄清洗';
+  }
+}
+
+function openCleaningFormModal(id) {
+  hapticImpact('LIGHT');
+  const existing = id ? allCleaning.find(x => x.id === id) : null;
+  const isEdit = Boolean(existing);
+
+  document.getElementById('cleaningFormTitle').textContent = isEdit ? '編輯清洗物品' : '新增清洗物品';
+  document.getElementById('btnDeleteClean').style.display = isEdit ? 'block' : 'none';
+  document.getElementById('btnClearCleanDate').style.display = isEdit && existing.lastWashedDate ? 'inline-flex' : 'none';
+
+  if (isEdit) {
+    document.getElementById('editCleanId').value = existing.id;
+    document.getElementById('cName').value = existing.name;
+    document.getElementById('cCycleDays').value = existing.cycleDays;
+    document.getElementById('cLastDate').value = existing.lastWashedDate || '';
+    const hist = Array.isArray(existing.history) ? existing.history.slice(0, 5) : [];
+    document.getElementById('cHistoryHint').textContent = hist.length > 0
+      ? `近期清洗紀錄：${hist.map(formatDisplayDate).join('、')}`
+      : '目前尚未有清洗紀錄';
+  } else {
+    document.getElementById('editCleanId').value = '';
+    document.getElementById('cName').value = '';
+    document.getElementById('cCycleDays').value = '14';
+    document.getElementById('cLastDate').value = '';
+    document.getElementById('cHistoryHint').textContent = '留空即可先建立清單，等之後第一次清洗再開始算週期';
+  }
+
+  syncCleanQuickChips();
+  document.getElementById('cleaningFormModal').classList.add('show');
+}
+
+function pickCleanCycleDays(days) {
+  hapticSelection();
+  document.getElementById('cCycleDays').value = String(days);
+  syncCleanQuickChips();
+}
+
+function syncCleanQuickChips() {
+  const val = Number(document.getElementById('cCycleDays').value);
+  document.querySelectorAll('#cleanQuickChips .quick-score-btn').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.days) === val);
+  });
+}
+
+function clearCleanLastDate() {
+  hapticImpact('LIGHT');
+  document.getElementById('cLastDate').value = '';
+  document.getElementById('cLastDate').dataset.cleared = '1';
+  showToast('已清除日期，按儲存後將重置為「尚未開始」');
+}
+
+async function handleSaveCleaningItem() {
+  const name = document.getElementById('cName').value.trim();
+  const cycleDays = Number(document.getElementById('cCycleDays').value);
+  const lastDateEl = document.getElementById('cLastDate');
+  const lastWashedDate = lastDateEl.value.trim();
+  const clearLastWashed = lastDateEl.dataset.cleared === '1' && !lastWashedDate;
+
+  if (!name) {
+    hapticNotify('WARNING');
+    showToast('請輸入物品名稱！');
+    return;
+  }
+  if (!cycleDays || cycleDays < 1) {
+    hapticNotify('WARNING');
+    showToast('請輸入大於 0 的週期天數！');
+    return;
+  }
+
+  const btn = document.getElementById('btnSaveClean');
+  btn.disabled = true;
+  btn.textContent = '儲存中...';
+
+  const id = document.getElementById('editCleanId').value || '';
+  try {
+    const res = await postApiAction({
+      action: 'saveCleaningItem',
+      payload: {
+        id,
+        name,
+        cycleDays: Math.round(cycleDays),
+        lastWashedDate,
+        clearLastWashed
+      }
+    });
+    delete lastDateEl.dataset.cleared;
+    if (Array.isArray(res.cleaning)) {
+      allCleaning = res.cleaning;
+    }
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity, allCleaning);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    closeModal('cleaningFormModal');
+    renderCleaningTab();
+    hapticNotify('SUCCESS');
+    showToast(id ? '已更新物品設定' : `已新增「${name}」`);
+  } catch (err) {
+    hapticNotify('ERROR');
+    alert('儲存失敗：' + (err.message || String(err)));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '儲存物品';
+  }
+}
+
+async function handleDeleteCleaningItem() {
+  const id = document.getElementById('editCleanId').value;
+  const name = document.getElementById('cName').value.trim();
+  if (!id || !confirm(`確定要刪除「${name || '此項目'}」嗎？`)) return;
+
+  const btn = document.getElementById('btnDeleteClean');
+  btn.disabled = true;
+
+  try {
+    const res = await postApiAction({ action: 'deleteCleaningItem', id });
+    if (Array.isArray(res.cleaning)) {
+      allCleaning = res.cleaning;
+    }
+    const syncTime = res.updatedAt || new Date().toISOString();
+    saveCache(allRestaurants, syncTime, allVisits, allElectricity, allCleaning);
+    updateSyncSubtitle(`已同步 · ${formatSyncTime(syncTime)}`);
+    closeModal('cleaningFormModal');
+    renderCleaningTab();
+    hapticNotify('SUCCESS');
+    showToast('已刪除該清洗項目');
   } catch (err) {
     hapticNotify('ERROR');
     alert('刪除失敗：' + (err.message || String(err)));
